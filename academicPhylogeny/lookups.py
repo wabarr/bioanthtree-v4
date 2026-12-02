@@ -12,7 +12,7 @@ class TagLookup(LookupChannel):
         return self.model.objects.filter(name__contains=q)
 
     def format_item_display(self, item):
-        return u"<div class='chip blue darken-1 white-text'>%s</div>" % item.name
+        return "<div class='chip blue darken-1 white-text'>%s</div>" % item.name
 
     def check_auth(self, request):
             return True
@@ -30,7 +30,7 @@ class PhDLookup(LookupChannel):
         return queryset.filter(fullName__icontains=q)
 
     def format_item_display(self, item):
-        return u"<div class='chip'>%s %s</div>" % (item.firstName, item.lastName)
+        return "<div class='chip'>%s %s</div>" % (item.firstName, item.lastName)
 
 @register('specialization')
 class SpecializationLookup(LookupChannel):

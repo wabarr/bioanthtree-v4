@@ -31,7 +31,7 @@ class Command(BaseCommand):
                 # this will weed out spam...little risky maybe since they are gone forever
             except ValueError:
                 sugg.delete()
-        unvalidatedSuggestions.update() #update queryset to get accurate count
+        unvalidatedSuggestions = PhDupdate.objects.filter(moderator_approved=False)  # re-query to get accurate count
         if unvalidatedSuggestions.count() > 0:
             message += "\nThere are %(suggestioncount)s unvalidated suggested changes.\n" % {
                 "suggestioncount": unvalidatedSuggestions.count()}

@@ -1,7 +1,9 @@
-# -*- coding: utf-8 -*-
-from __future__ import unicode_literals
 from django.contrib import admin, messages
-from academicPhylogeny.models import *
+from django.db import models
+from academicPhylogeny.models import (
+    LegacyPicture, PhD, PhDupdate, UserProfile, UserProfilePicture, frequently_asked_question,
+    school, socialMediaPosts, specialization, userContact,
+)
 from ajax_select import make_ajax_form
 import json
 
@@ -15,7 +17,7 @@ class PhDAdmin(admin.ModelAdmin):
     search_fields = ["lastName","firstName","id"]
     list_filter = ["school", "validated"]
     list_editable = ["validated"]
-    list_display = ["id",'__unicode__',"year", "school", "validated","submitter_email","source_of_info"]
+    list_display = ["id",'__str__',"year", "school", "validated","submitter_email","source_of_info"]
     form = make_ajax_form(PhD, {
         'advisor': 'PhD',  # ManyToManyField
         'school': 'school',  # ForeignKeyField
@@ -63,6 +65,7 @@ class PhDUpdateAdmin(admin.ModelAdmin):
     #this action is much better done using the /validate/ url which hits ValidateView
 
 class UserProfileAdmin(admin.ModelAdmin):
+    formfield_overrides = {models.URLField: {"assume_scheme": "https"}}
     list_display = ("id","user_email","associated_PhD","moderator_approved", "current_position","current_affiliation","research_website")
     list_editable = ("moderator_approved",)
     search_fields = ("user__email","associated_PhD__firstName","associated_PhD__lastName")
@@ -80,7 +83,6 @@ class LegacyPictureAdmin(admin.ModelAdmin):
 
 admin.site.register(frequently_asked_question,FAQadmin)
 admin.site.register(school, SchoolAdmin)
-#admin.site.register(person, admin.ModelAdmin)
 admin.site.register(PhD, PhDAdmin)
 admin.site.register(userContact, UserContactAdmin)
 admin.site.register(PhDupdate, PhDUpdateAdmin)

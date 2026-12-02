@@ -16,5 +16,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(deleteFAQ)
+        migrations.RunPython(deleteFAQ, migrations.RunPython.noop)
     ]

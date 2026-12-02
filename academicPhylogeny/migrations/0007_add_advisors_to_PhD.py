@@ -25,5 +25,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(addAdvisor),
+        migrations.RunPython(addAdvisor, migrations.RunPython.noop),
     ]

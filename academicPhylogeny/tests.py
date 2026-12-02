@@ -1,6 +1,159 @@
-# -*- coding: utf-8 -*-
-from __future__ import unicode_literals
+import csv
+import io
+import json
 
-from django.test import TestCase
+from django.contrib.auth.models import Permission, User
+from django.core import mail
+from django.test import TestCase, override_settings
 
-# Create your tests here.
+from .models import PhD, PhDupdate, UserProfile, school, specialization, userContact
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class BaseTestCase(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.school = school.objects.create(name="Harvard")
+        cls.spec = specialization.objects.create(name="Paleoanthropology")
+        cls.root = PhD.objects.create(firstName="Ada", lastName="Root", year=1950, school=cls.school,
+                                      validated=True, submitter_emailed_after_approval=True,
+                                      submitter_email="a@b.edu", source_of_info="test")
+        cls.kid = PhD.objects.create(firstName="Bo (Robert)", lastName="O'Kid", year=1980, school=cls.school,
+                                     validated=True, submitter_emailed_after_approval=True,
+                                     submitter_email="a@b.edu", source_of_info="test")
+        cls.kid.advisor.add(cls.root)
+        cls.kid.specialization.add(cls.spec)
+
+
+class PhDModelTests(BaseTestCase):
+    def test_url_for_detail_strips_punctuation(self):
+        self.assertEqual(self.kid.URL_for_detail, "Bo_Robert_OKid")
+        self.assertEqual(self.kid.get_absolute_url(), "/detail/Bo_Robert_OKid/")
+
+    def test_str(self):
+        self.assertEqual(str(self.root), "Ada Root")
+
+    def test_network_json(self):
+        nodes = json.loads(self.kid.network_nodes_formatted)
+        edges = json.loads(self.kid.network_edges_formatted)
+        self.assertEqual({n["id"] for n in nodes}, {self.kid.pk, self.root.pk})
+        self.assertEqual(edges[0]["to"], self.root.pk)
+
+    def test_tree_helpers(self):
+        self.assertEqual(self.kid.find_root_ancestors, [self.root])
+        self.assertEqual(self.root.get_nested_tree_dict, {"name": "Ada Root", "children": [{"name": "Bo (Robert) O'Kid"}]})
+
+    def test_approval_email_sent_once(self):
+        phd = PhD.objects.create(firstName="New", lastName="Person", school=self.school, validated=False,
+                                 submitter_email="new@b.edu", source_of_info="test")
+        self.assertEqual(len(mail.outbox), 0)
+        phd.validated = True
+        phd.save()
+        phd.save()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["new@b.edu"])
+
+    def test_save_with_update_fields(self):
+        # Django passes kwargs to save(); the old save(self) override would crash here
+        self.root.year = 1951
+        self.root.save(update_fields=["year", "URL_for_detail"])
+        self.root.refresh_from_db()
+        self.assertEqual(self.root.year, 1951)
+
+    def test_user_contact_sends_email(self):
+        userContact.objects.create(email="c@d.edu", first_name="C", last_name="D", affiliation="X",
+                                   message="hello", admin_notes="")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("hello", mail.outbox[0].body)
+
+
+class PublicPageTests(BaseTestCase):
+    def test_pages_render(self):
+        for url in ["/", "/people/", "/FAQ/", "/about/", "/trends/", "/tree/", "/edges/", "/photos/",
+                    "/missing/", "/cookie-policy/", "/submit/", "/submit_post_search/", "/thanks/",
+                    "/login/", "/password_reset/", "/contact/", "/suggest_change/%d/" % self.kid.pk,
+                    "/detail/Ada_Root/", "/sitemap.xml"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_detail_page_contents(self):
+        response = self.client.get("/detail/Bo_Robert_OKid/")
+        self.assertEqual(response.context["thePhD"], self.kid)
+
+    def test_numeric_detail_redirect(self):
+        response = self.client.get("/detail/%d/" % self.root.pk)
+        self.assertRedirects(response, "/detail/Ada_Root", fetch_redirect_response=False)
+
+    def test_people_ajax_filter(self):
+        response = self.client.get("/people_ajax/", {"school__id": self.school.pk, "lastName": ""})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.context["object_list"]), {self.root, self.kid})
+
+    def test_network_json_view(self):
+        data = json.loads(self.client.get("/get_network_JSON/%d/" % self.kid.pk).content)
+        self.assertIn("nodes", data)
+
+    def test_ajax_select_lookup(self):
+        response = self.client.get("/ajax_select/ajax_lookup/PhD", {"term": "ada"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([str(item["pk"]) for item in response.json()], [str(self.root.pk)])
+
+    def test_random_redirects(self):
+        self.assertEqual(self.client.get("/random/").status_code, 302)
+
+
+class AuthTests(BaseTestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("alice", "alice@uni.edu", "s3cret-Pass!")
+
+    def test_login_and_logout_via_post(self):
+        self.assertTrue(self.client.login(username="alice", password="s3cret-Pass!"))
+        response = self.client.get("/")
+        self.assertContains(response, 'action="/logout/"')
+        response = self.client.post("/logout/")
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
+    def test_claim_requires_login(self):
+        self.assertEqual(self.client.get("/claim/").status_code, 302)
+        self.client.login(username="alice", password="s3cret-Pass!")
+        self.assertEqual(self.client.get("/claim/").status_code, 200)
+
+    def test_password_reset_flow(self):
+        response = self.client.post("/password_reset/", {"email": "alice@uni.edu"})
+        self.assertRedirects(response, "/password_reset_email_sent/")
+        self.assertEqual(len(mail.outbox), 1)
+        link = next(line for line in mail.outbox[0].body.splitlines() if "/password_reset/" in line)
+        path = link[link.index("/password_reset/"):].strip()
+        response = self.client.get(path, follow=True)
+        self.assertEqual(response.status_code, 200)
+
+    def test_user_create_rejects_non_academic_email(self):
+        response = self.client.post("/create_user/", {"username": "bob", "first_name": "B", "last_name": "C",
+                                                      "email": "bob@gmail.com", "password": "x"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username="bob").exists())
+
+    def test_phdcsv_requires_permission(self):
+        self.client.login(username="alice", password="s3cret-Pass!")
+        self.assertEqual(self.client.get("/phdcsv/").status_code, 403)
+        self.user.user_permissions.add(Permission.objects.get(codename="add_phd"))
+        response = self.client.get("/phdcsv/")
+        rows = list(csv.reader(io.StringIO(response.content.decode("utf-8"))))
+        self.assertEqual(rows[0], ["Student", "Advisor", "Specialization", "Year", "School"])
+        self.assertEqual(rows[1], ["Bo (Robert) O'Kid", "Ada Root", "Paleoanthropology", "1980", "Harvard"])
+
+    def test_suggested_update_awards_reputation(self):
+        profile = UserProfile.objects.create(user=self.user, associated_PhD=self.kid)
+        PhDupdate.objects.create(PhD=self.kid, suggested_update_fixture="{}", submitter_email="alice@uni.edu",
+                                 submitter_user=self.user, source_of_info="me")
+        profile.refresh_from_db()
+        self.assertEqual(profile.reputation_points, 20)
+
+    def test_admin_pages(self):
+        User.objects.create_superuser("admin", "admin@uni.edu", "admin-Pass-1")
+        self.client.login(username="admin", password="admin-Pass-1")
+        for url in ["/admin/", "/admin/academicPhylogeny/phd/", "/admin/academicPhylogeny/phd/%d/change/" % self.kid.pk,
+                    "/admin/academicPhylogeny/userprofile/", "/admin/academicPhylogeny/usercontact/",
+                    "/admin/academicPhylogeny/legacypicture/add/"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)

@@ -1,67 +1,44 @@
-# -*- coding: utf-8 -*-
-from __future__ import unicode_literals
-from models import frequently_asked_question, specialization, PhD, PhDupdate, school, userContact, UserProfile
-from django.db.models import Count, Value, F
-from django.db.models.functions import Concat
-from django.views.generic import CreateView, UpdateView, FormView
-from django.views.generic.base import TemplateView
-from django.views.generic.list import ListView
-from django.http import HttpResponse, HttpResponseRedirect
-from django.http import JsonResponse
-from django.contrib.auth.decorators import login_required, permission_required
-from django.utils.decorators import method_decorator
-from django.shortcuts import render
-from django.template import RequestContext
-import random
-from forms import *
+import csv
 import json
-from secrets import MAILCHIMP_URL, MAILCHIMP_API_KEY
+import random
+
 import requests
+from django.conf import settings
+from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.models import User
 from django.contrib.messages.views import SuccessMessageMixin
 from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Count
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
+from django.shortcuts import render
+from django.utils.decorators import method_decorator
+from django.views.generic import CreateView, FormView, UpdateView
+from django.views.generic.base import TemplateView
+from django.views.generic.list import ListView
 
-import cStringIO
-import codecs
-import csv
+from .forms import (
+    MailingListOptInForm, PhD_form_for_ajax_selects_search, PhDAddForm, PhDEditForm,
+    PhDUpdateForm, PhDValidateForm, SchoolAddForm, SchoolForm, SpecializationForm,
+    UserContactAddForm, UserCreateForm, UserProfileEditForm, UserProfileForm,
+    UserProfilePictureForm,
+)
+from .models import (
+    PhD, PhDupdate, UserProfile, UserProfilePicture, frequently_asked_question, school,
+    specialization, userContact,
+)
 
-# Create your views here.
 
+def is_ajax(request):
+    # replacement for HttpRequest.is_ajax(), removed in Django 4.0
+    return request.headers.get("x-requested-with") == "XMLHttpRequest"
 
-class UnicodeWriter:
-    """
-    A CSV writer which will write rows to CSV file "f",
-    which is encoded in the given encoding.
-    """
-
-    def __init__(self, f, dialect=csv.excel, encoding="utf-8", **kwds):
-        # Redirect output to a queue
-        self.queue = cStringIO.StringIO()
-        self.writer = csv.writer(self.queue, dialect=dialect, **kwds)
-        self.stream = f
-        self.encoder = codecs.getincrementalencoder(encoding)()
-
-    def writerow(self, row):
-        self.writer.writerow([s.encode("utf-8") for s in row])
-        # Fetch UTF-8 output from the queue ...
-        data = self.queue.getvalue()
-        data = data.decode("utf-8")
-        # ... and reencode it into the target encoding
-        data = self.encoder.encode(data)
-        # write to the target stream
-        self.stream.write(data)
-        # empty queue
-        self.queue.truncate(0)
-
-    def writerows(self, rows):
-        for row in rows:
-            self.writerow(row)
 
 @permission_required("academicPhylogeny.add_phd", raise_exception=True)
 def phdcsv(request):
     # Create the HttpResponse object with the appropriate CSV header.
     response = HttpResponse(content_type='text/csv')
     response['Content-Disposition'] = 'attachment; filename="bianthPhDs.csv"'
-    writer = UnicodeWriter(response)
+    writer = csv.writer(response)
     writer.writerow(['Student', 'Advisor', 'Specialization', 'Year', 'School'])
     for each in PhD.objects.all():
         for advisor in each.advisor.all():
@@ -81,7 +58,7 @@ def randomPerson(request):
 class TrendsView(TemplateView):
     template_name = "trends.html"
     def get_context_data(self, **kwargs):
-        context = super(TrendsView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         # PhD per Year
         PhDsPerYear = PhD.objects.filter(validated=True, year__gt=1959).exclude(year__isnull=True).values('year').order_by('year').annotate(Count('year'))
         context["phdYearChartData"] = json.dumps(list(PhDsPerYear))
@@ -102,7 +79,7 @@ class HomePageView(TemplateView):
     template_name = "splash.html"
 
     def get_context_data(self, **kwargs):
-        context = super(HomePageView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         queryset = PhD.objects.filter(userprofile__userprofilepicture__isnull=False) | PhD.objects.filter(legacypicture__isnull=False).order_by("?")
         context["object_list"] = queryset
         return context
@@ -111,7 +88,7 @@ class PhDTemplateView(TemplateView):
     template_name = "PhD_search_skeleton.html"
 
     def get_context_data(self, **kwargs):
-        context=super(PhDTemplateView, self).get_context_data(**kwargs)
+        context=super().get_context_data(**kwargs)
         context["SchoolForm"]=SchoolForm()
         context["PhD_form_for_ajax_selects_search"]=PhD_form_for_ajax_selects_search()
         context["SpecializationForm"] = SpecializationForm()
@@ -141,13 +118,13 @@ class SubmitPhDUpdateView(CreateView):
             initial = {"PhD": thePerson.id}
         except:
             initial = {}
-        if self.request.user.is_authenticated():
+        if self.request.user.is_authenticated:
             initial['submitter_user'] = self.request.user
             initial['submitter_email'] = self.request.user.email
         return initial
 
     def get_context_data(self, **kwargs):
-        context = super(SubmitPhDUpdateView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
 
         try:
             thePerson = PhD.objects.get(pk=self.kwargs["pk"])
@@ -165,7 +142,7 @@ class UserCreateView(SuccessMessageMixin,CreateView):
     success_message = "Success! Your account has been created. You can login now."
 
     def form_valid(self, form):
-        response = super(UserCreateView, self).form_valid(form)
+        response = super().form_valid(form)
         pw=form.data["password"]
         self.object.set_password(pw)
         self.object.save()
@@ -183,7 +160,7 @@ class ClaimPhDView(CreateView):
         return {'user': self.request.user}
 
     def get_context_data(self, **kwargs):
-        context = super(ClaimPhDView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         try:
             user_profile = UserProfile.objects.get(user=self.request.user)
             context["user_profile"] = user_profile
@@ -197,14 +174,14 @@ class ClaimPhDView(CreateView):
         try:
             return HttpResponseRedirect("/detail/" + self.request.user.userprofile.associated_PhD.URL_for_detail + "/")
         except:
-            return super(ClaimPhDView, self).dispatch(*args, **kwargs)
+            return super().dispatch(*args, **kwargs)
 
 class UserCreatedView(TemplateView):
     template_name = "user_created.html"
 
     @method_decorator(login_required)
     def dispatch(self, *args, **kwargs):
-        return super(UserCreatedView, self).dispatch(*args, **kwargs)
+        return super().dispatch(*args, **kwargs)
 
 
 
@@ -215,7 +192,7 @@ class PhD_EditView(UpdateView):
     template_name = "authenticated_user_PhD_edit.html"
 
     def get_context_data(self, **kwargs):
-        context = super(PhD_EditView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         try:
             context["user_profile"] = UserProfile.objects.get(associated_PhD=self.object)
         except:
@@ -234,7 +211,7 @@ class PreAddPhDView(TemplateView):
     template_name = "pre_add_phd.html"
 
     def get_context_data(self, **kwargs):
-        context=super(PreAddPhDView, self).get_context_data(**kwargs)
+        context=super().get_context_data(**kwargs)
         context["form"] = PhD_form_for_ajax_selects_search()
         return context
 
@@ -245,14 +222,14 @@ class AddPhDView(CreateView):
     template_name = "unauthenticated_user_PhD_add.html"
 
     def get_initial(self):
-        initial = super(AddPhDView, self).get_initial()
-        if self.request.user.is_authenticated():
+        initial = super().get_initial()
+        if self.request.user.is_authenticated:
             initial['submitter_user'] = self.request.user
             initial['submitter_email'] = self.request.user.email
         return initial
 
     def get_context_data(self, **kwargs):
-        context = super(AddPhDView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         context["school_add_form"] = SchoolAddForm()
         return context
 
@@ -262,10 +239,9 @@ class PhDListView(ListView):
 
     def get_queryset(self, **kwargs):
         filterArgs = {}
-        for key, value in self.request.GET.iteritems():
+        for key, value in self.request.GET.items():
             if value:
-                if value <> "":
-                    filterArgs[key] = value
+                filterArgs[key] = value
         return PhD.objects.filter(**filterArgs).order_by("-year")
 
 def PhD_numeric_detail_view(request, pk):
@@ -298,7 +274,7 @@ class PhDDetailView(TemplateView):
             theUserProfile=None
 
 
-        context = super(PhDDetailView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         context["thePhD"] = thePhD
         context["students"] = students
         context["user_profile"] = theUserProfile
@@ -313,7 +289,7 @@ class FAQView(TemplateView):
     template_name = "FAQ.html"
 
     def get_context_data(self, **kwargs):
-        context = super(FAQView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         context['FAQs'] = frequently_asked_question.objects.filter(published=True)
         return context
 
@@ -322,10 +298,10 @@ class FAQView(TemplateView):
 #     template_name = 'tree.html'
 #
 #     def get_context_data(self, **kwargs):
-#         context = super(TreeView, self).get_context_data(**kwargs)
+#         context = super().get_context_data(**kwargs)
 #         try:
 #             context['pk'] = self.kwargs["pk"]
-#             context['selectedName'] = PhD.objects.get(pk=self.kwargs["pk"]).__unicode__()
+#             context['selectedName'] = PhD.objects.get(pk=self.kwargs["pk"]).__str__()
 #         except:
 #             context['pk'] = None
 #             context['selectedName'] = None
@@ -335,7 +311,7 @@ class FAQView(TemplateView):
 #     template_name = 'network.html'
 #
 #     def get_context_data(self, **kwargs):
-#         context = super(TreeView, self).get_context_data(**kwargs)
+#         context = super().get_context_data(**kwargs)
 #         try:
 #             selectedPhD = PhD.objects.get(URL_for_detail=kwargs["URL_for_detail"])
 #         except:
@@ -411,7 +387,7 @@ class ValidateView(UpdateView):
 
     def get_context_data(self, **kwargs):
         PhDUpdateObject = PhDupdate.objects.get(pk=self.kwargs["pk"])
-        context = super(ValidateView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         context["suggestedUpdateForm"] = PhDValidateForm(initial=json.loads(PhDupdate.objects.get(pk=self.kwargs["pk"]).suggested_update_fixture))
         context["email"] = PhDUpdateObject.submitter_email
         context["source"] = PhDUpdateObject.source_of_info
@@ -419,7 +395,7 @@ class ValidateView(UpdateView):
 
     @method_decorator(permission_required("academicPhylogeny.change_phd"))
     def dispatch(self, *args, **kwargs):
-        return super(ValidateView, self).dispatch(*args, **kwargs)
+        return super().dispatch(*args, **kwargs)
 
 @permission_required("academicPhylogeny.change_phd")
 def checkValidateQueueView(request):
@@ -447,8 +423,8 @@ class AjaxableResponseMixin(object):
     Must be used with an object-based FormView (e.g. CreateView)
     """
     def form_invalid(self, form):
-        response = super(AjaxableResponseMixin, self).form_invalid(form)
-        if self.request.is_ajax():
+        response = super().form_invalid(form)
+        if is_ajax(self.request):
             return JsonResponse(form.errors, status=400)
         else:
             return response
@@ -457,8 +433,8 @@ class AjaxableResponseMixin(object):
         # We make sure to call the parent's form_valid() method because
         # it might do some processing (in the case of CreateView, it will
         # call form.save() for example).
-        response = super(AjaxableResponseMixin, self).form_valid(form)
-        if self.request.is_ajax():
+        response = super().form_valid(form)
+        if is_ajax(self.request):
             data = {
                 'pk': self.object.pk,
             }
@@ -474,15 +450,13 @@ class SchoolAddView(AjaxableResponseMixin, CreateView):
 
 
 class MailingListOptInView(FormView):
-    key = MAILCHIMP_API_KEY
-    url = MAILCHIMP_URL
     template_name = "mailing_list_optin.html"
     form_class = MailingListOptInForm
     success_url = "/thanks/"
 
     def form_valid(self, form):
-        auth = ('physphylo', self.key )
-        post_url = self.url
+        auth = ('physphylo', settings.MAILCHIMP_API_KEY)
+        post_url = settings.MAILCHIMP_URL
         data = {
             "email_address": self.request.POST["email"],
             "status": "subscribed",
@@ -497,14 +471,14 @@ class MailingListOptInView(FormView):
         if r.status_code != 200:
             form.add_error(None,'Something went wrong....maybe you are already signed up?')
             return render(self.request, self.template_name, {'form': form})
-        return super(MailingListOptInView, self).form_valid(form)
+        return super().form_valid(form)
 
 class EdgesView(TemplateView):
 
     template_name = "edges.html"
 
     def get_context_data(self, **kwargs):
-        context = super(EdgesView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         context["PhDs"] = PhD.objects.filter(validated=True)
         return context
 
@@ -512,7 +486,7 @@ class TreeView(TemplateView):
     template_name = "tree-skeleton.html"
 
     def get_context_data(self, **kwargs):
-        context = super(TreeView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         context["PhD_count"] = PhD.objects.filter(validated=True).count()
         return context
 
@@ -523,7 +497,7 @@ class UserProfilePictureUploadView(CreateView):
     success_url = "/claim/"
 
     def get_initial(self):
-        initial = super(UserProfilePictureUploadView, self).get_initial()
+        initial = super().get_initial()
         initial["associated_UserProfile"] = self.request.user.userprofile
         return initial
 
@@ -533,16 +507,16 @@ class UserProfilePictureUploadView(CreateView):
         UserProfileID = form.data["associated_UserProfile"]
         associatedUser = UserProfile.objects.get(pk=UserProfileID).user
         if self.request.user == associatedUser:
-            response = super(UserProfilePictureUploadView, self).form_valid(form)
+            response = super().form_valid(form)
         else:
-            form.add_error("You can only upload pics for your own user profile")
-            response = super(UserProfilePictureUploadView, self).form_invalid(form)
+            form.add_error(None, "You can only upload pics for your own user profile")
+            response = super().form_invalid(form)
 
         return response
 
     @method_decorator(login_required())
     def dispatch(self, *args, **kwargs):
-        return super(UserProfilePictureUploadView, self).dispatch(*args, **kwargs)
+        return super().dispatch(*args, **kwargs)
 
 class UserProfilePictureChangeView(UpdateView):
     model = UserProfilePicture
@@ -551,7 +525,7 @@ class UserProfilePictureChangeView(UpdateView):
     success_url = "/claim/"
 
     def get_initial(self):
-        initial = super(UserProfilePictureChangeView, self).get_initial()
+        initial = super().get_initial()
         initial["associated_UserProfile"] = self.request.user.userprofile
         return initial
 
@@ -568,17 +542,17 @@ class UserProfilePictureChangeView(UpdateView):
         UserProfileID = form.data["associated_UserProfile"]
         associatedUser = UserProfile.objects.get(pk=UserProfileID).user
         if self.request.user == associatedUser:
-            response = super(UserProfilePictureChangeView, self).form_valid(form)
+            response = super().form_valid(form)
         else:
-            form.add_error("You can only upload pics for your own user profile")
-            response = super(UserProfilePictureChangeView, self).form_invalid(form)
+            form.add_error(None, "You can only upload pics for your own user profile")
+            response = super().form_invalid(form)
 
         return response
 
     @method_decorator(login_required())
     def dispatch(self, *args, **kwargs):
         try:
-            return super(UserProfilePictureChangeView, self).dispatch(*args, **kwargs)
+            return super().dispatch(*args, **kwargs)
         except ObjectDoesNotExist:
             return HttpResponseRedirect("/upload_profile_pic/")
 
@@ -591,8 +565,8 @@ class ProfilePicListView(ListView):
         return queryset.order_by('?')
 
     def get_context_data(self, **kwargs):
-        context = super(ProfilePicListView, self).get_context_data(**kwargs)
-        context["PhDsPerColumn"] = self.get_queryset().count()/2
+        context = super().get_context_data(**kwargs)
+        context["PhDsPerColumn"] = self.get_queryset().count() // 2
         return context
 
 class MissingData(ListView):

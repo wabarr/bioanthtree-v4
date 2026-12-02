@@ -19,5 +19,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(updateLinks)
+        migrations.RunPython(updateLinks, migrations.RunPython.noop)
     ]

@@ -1,8 +1,11 @@
+.env
 academicPhylogeny/secrets.*
-physAnthDB.sqlite3
+*.sqlite3
 media/
 static/
-physanth-phylogeny-v2-env/
-physanth_phylogeny_v2.sock
+.venv/
+venv/
+*.sock
 .idea/
+__pycache__/
 *.pyc

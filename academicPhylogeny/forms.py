@@ -1,14 +1,13 @@
 from django.forms import ValidationError
 from django.utils.datastructures import MultiValueDictKeyError
 from django.contrib.auth.models import User as UserTable
-from django.forms import ModelForm, CharField, EmailField, Form, ModelChoiceField
+from django.forms import ModelForm, CharField, EmailField, Form, ModelChoiceField, URLField
 from django.forms.widgets import PasswordInput
 from ajax_select.fields import AutoCompleteSelectField, AutoCompleteSelectMultipleField
-from .models import *
+from django.conf import settings
+from .models import PhD, PhDupdate, User, UserProfile, UserProfilePicture, school, specialization, userContact
 import re
 import requests
-from secrets import MAILCHIMP_API_KEY, MAILCHIMP_URL, RECAPTCHA_SECRET
-import hashlib
 
 class SchoolAddForm(ModelForm):
     class Meta:
@@ -71,7 +70,7 @@ class UserContactAddForm(ModelForm):
             if self.data['g-recaptcha-response']:
                 try:
                     r = requests.post("https://www.google.com/recaptcha/api/siteverify",
-                                  data={"secret":RECAPTCHA_SECRET,
+                                  data={"secret":settings.RECAPTCHA_SECRET,
                                         "response":self.data['g-recaptcha-response']}, timeout=5)
                 except:
                     raise ValidationError("Something went wrong with the recaptcha. Try another one please!")
@@ -80,7 +79,7 @@ class UserContactAddForm(ModelForm):
                     raise ValidationError("Something went wrong with the recaptcha. Try another one please!")
 
                 if r.json()["success"] == True:
-                    return super(UserContactAddForm, self).clean()
+                    return super().clean()
                 else:
                     raise ValidationError("We can't determine that you aren't a robot.")
             else:
@@ -100,10 +99,9 @@ class UserCreateForm(ModelForm):
     password = CharField(widget=PasswordInput, required=True)
 
     def clean(self):
-        auth = ("physphylo", MAILCHIMP_API_KEY)
-        cleaned_data = super(UserCreateForm, self).clean()
+        cleaned_data = super().clean()
         theEmail = cleaned_data["email"]
-        suffixes = ["\.edu", "\.ca", "\.au", "\.uk", "\.nz", "\.za", "\.gov", "\.br", "mpg\.de", "\.mil"]
+        suffixes = [r"\.edu", r"\.ca", r"\.au", r"\.uk", r"\.nz", r"\.za", r"\.gov", r"\.br", r"mpg\.de", r"\.mil"]
         edu  = re.compile("|".join([suffix + "$" for suffix in suffixes]))
         if not re.search(edu, theEmail):
             raise ValidationError("Error: To reduce spam requests, we can only accept email addresses with certain suffixes. Please contact admins if you need an exception. Allowable email suffixes: %s. " %(",".join(suffixes).replace("\\", " ")))
@@ -118,9 +116,9 @@ class UserCreateForm(ModelForm):
         #    raise ValidationError("Error: This email address is already associated with a user account")
 
     def save(self, commit=True):
-        m = super(UserCreateForm, self).save(commit=True)
-        auth = ("physphylo", MAILCHIMP_API_KEY)
-        post_url = MAILCHIMP_URL
+        m = super().save(commit=True)
+        auth = ("physphylo", settings.MAILCHIMP_API_KEY)
+        post_url = settings.MAILCHIMP_URL
         data = {
             "email_address": m.email,
             "status": "subscribed",
@@ -130,7 +128,8 @@ class UserCreateForm(ModelForm):
                 "REGISTERED":"True"
             }
         }
-        r=requests.post(url=post_url,auth=auth, json=data)
+        if post_url:
+            requests.post(url=post_url, auth=auth, json=data, timeout=10)
         return m
 
 
@@ -150,6 +149,8 @@ class UserProfileForm(ModelForm):
     associated_PhD = AutoCompleteSelectField("PhD", required=True, help_text=None, label="Search")
 
 class UserProfileEditForm(ModelForm):
+    research_website = URLField(required=False, assume_scheme="https")
+
     class Meta:
         model = UserProfile
         fields = ('current_position','current_affiliation', "research_website", 'research_blurb')

@@ -1,12 +1,15 @@
-# -*- coding: utf-8 -*-
-from django.conf.urls import url
-from academicPhylogeny.registration_authorization_views import *
+from django.urls import path
+
+from academicPhylogeny.registration_authorization_views import (
+    LoginView, LogoutView, PasswordResetCompleteView, PasswordResetConfirmView,
+    PasswordResetEmailSent, PasswordResetView,
+)
 
 urlpatterns = [
-    url(r'^login/$', LoginView.as_view(), name="login"),
-    url(r'^logout/$', LogoutView.as_view(), name="logout"),
-    url('^password_reset/$', PasswordResetView.as_view()),
-    url('^password_reset/(?P<uidb64>[0-9A-Za-z_\-]+)/(?P<token>[0-9A-Za-z]{1,13}-[0-9A-Za-z]{1,20})/$', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
-    url('^password_reset_complete/$', PasswordResetCompleteView.as_view(), name="password_reset_complete"),
-    url('^password_reset_email_sent/$',PasswordResetEmailSent.as_view(), name="password_reset_email_sent")
-    ]
+    path("login/", LoginView.as_view(), name="login"),
+    path("logout/", LogoutView.as_view(), name="logout"),
+    path("password_reset/", PasswordResetView.as_view()),
+    path("password_reset/<uidb64>/<token>/", PasswordResetConfirmView.as_view(), name="password_reset_confirm"),
+    path("password_reset_complete/", PasswordResetCompleteView.as_view(), name="password_reset_complete"),
+    path("password_reset_email_sent/", PasswordResetEmailSent.as_view(), name="password_reset_email_sent"),
+]

@@ -17,5 +17,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(validateAllCurrentPhDs)
+        migrations.RunPython(validateAllCurrentPhDs, migrations.RunPython.noop)
     ]

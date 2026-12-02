@@ -12,9 +12,9 @@ def person2PhD(apps, schema_editor):
 
         first_middle = []
         if person.firstName:
-            first_middle.append(unicode(person.firstName))
+            first_middle.append(str(person.firstName))
         if person.middleName:
-            first_middle.append(unicode(person.middleName))
+            first_middle.append(str(person.middleName))
 
         newObject = PhD(
             id=person.id,
@@ -36,5 +36,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(person2PhD),
+        migrations.RunPython(person2PhD, migrations.RunPython.noop),
     ]
