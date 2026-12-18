@@ -101,6 +101,14 @@ class PublicPageTests(BaseTestCase):
     def test_random_redirects(self):
         self.assertEqual(self.client.get("/random/").status_code, 302)
 
+    def test_trends_chart_data(self):
+        # Ada (1950) is before the 1960 cutoff; Harvard has fewer than 15 PhDs
+        response = self.client.get("/trends/")
+        self.assertEqual(response.context["phdYearChartData"], [{"label": "1980", "value": 1}])
+        self.assertEqual(response.context["schoolCounts"], [])
+        self.assertEqual(response.context["specializationCounts"], [{"label": "Paleoanthropology", "value": 1}])
+        self.assertContains(response, '<script id="specialization-counts-data" type="application/json">')
+
 
 class AuthTests(BaseTestCase):
     def setUp(self):

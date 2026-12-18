@@ -59,17 +59,19 @@ class TrendsView(TemplateView):
     template_name = "trends.html"
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        # Each chart gets a list of {"label", "value"} rows; the template
+        # passes them to the page with json_script.
         # PhD per Year
-        PhDsPerYear = PhD.objects.filter(validated=True, year__gt=1959).exclude(year__isnull=True).values('year').order_by('year').annotate(Count('year'))
-        context["phdYearChartData"] = json.dumps(list(PhDsPerYear))
+        PhDsPerYear = PhD.objects.filter(validated=True, year__gt=1959).exclude(year__isnull=True).values('year').order_by('year').annotate(n=Count('id'))
+        context["phdYearChartData"] = [{"label": str(r["year"]), "value": r["n"]} for r in PhDsPerYear]
 
         #schools
-        schoolCounts = school.objects.exclude(name="Unknown").annotate(num_phds=Count('phd')).filter(num_phds__gt=14).order_by("-num_phds").values()
-        context["schoolCounts"] = json.dumps(list(schoolCounts))
+        schoolCounts = school.objects.exclude(name="Unknown").annotate(num_phds=Count('phd')).filter(num_phds__gt=14).order_by("-num_phds")
+        context["schoolCounts"] = [{"label": s.name, "value": s.num_phds} for s in schoolCounts]
 
         # specializations
-        specializationCounts = specialization.objects.all().annotate(count=Count("phd")).order_by("-count").values()
-        context["specializationCounts"] = json.dumps(list(specializationCounts))
+        specializationCounts = specialization.objects.all().annotate(count=Count("phd")).order_by("-count")
+        context["specializationCounts"] = [{"label": s.name, "value": s.count} for s in specializationCounts]
         return context
 
 class ThanksView(TemplateView):

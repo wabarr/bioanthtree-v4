@@ -53,39 +53,102 @@
 {% endblock %}
 
 {% block javascript_doc_ready %}
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/morris.js/0.5.1/morris.css" integrity="sha384-CopxbqyzZe6SRJ9pDyClkhAzlL2xpq3Vlx00g4OxTeP+I47c8if30UMEpgAP8k9y" crossorigin="anonymous">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/raphael/2.1.0/raphael-min.js" integrity="sha384-8XEfPUNnHyHtKtNgJfkQXsUtG2EfGr/HG4+bFNBMuBn/Cyr+oNDNEWM2m62MS2Ma" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/morris.js/0.5.1/morris.min.js" integrity="sha384-MrrVsMWyWD/58C8bLi2HA+haFjprTcQgAi/RIkF+Pu93ugZuKEZErN84oJiuRtJa" crossorigin="anonymous"></script>
+    {{ phdYearChartData|json_script:"phds-per-year-data" }}
+    {{ schoolCounts|json_script:"school-counts-data" }}
+    {{ specializationCounts|json_script:"specialization-counts-data" }}
+    <style>
+        .bar-chart { position: relative; }
+        .bar-chart .bar { fill: #0b62a4; }
+        .bar-chart .bar:hover { fill: #0a4f86; }
+        .bar-chart .empty { color: #888; padding-top: 1em; }
+        .bar-chart-tip {
+            position: absolute; pointer-events: none; display: none;
+            background: rgba(255,255,255,0.95); border: 1px solid #ccc; border-radius: 3px;
+            padding: 4px 8px; font-size: 13px; white-space: nowrap;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js" integrity="sha384-LxfWGZyh6PaLjBRPf7NWiEYs9Mn0UQ6ZmqbLLZhxlOBBNWF2a2K0Pfc5efkrNnhQ" crossorigin="anonymous"></script>
 <script>
+// Draws a vertical bar chart of [{label, value}] rows into the element with the given id.
+function barChart(elementId, emptyMessage) {
+    var data = JSON.parse(document.getElementById(elementId + "-data").textContent);
+    var container = d3.select("#" + elementId).classed("bar-chart", true);
+    var height = parseInt(container.style("height"), 10) || 400;
 
-new Morris.Bar({
-  element: 'phds-per-year',
-  data: {% autoescape off %}{{ phdYearChartData }}{% endautoescape %},
-  xkey: 'year',
-  ykeys: ['year__count'],
-  xLabelAngle: 45,
-  ymax: 120,
-  labels: ['Count'],
-  hideHover: 'auto'
-});
+    function draw() {
+        container.selectAll("*").remove();
+        if (data.length === 0) {
+            container.style("height", null).append("p").attr("class", "empty").text(emptyMessage);
+            return;
+        }
+        var width = container.node().clientWidth;
+        var margin = {top: 10, right: 10, left: 40, bottom: 30};
 
-new Morris.Bar({
-  element: 'school-counts',
-  data: {% autoescape off %}{{ schoolCounts }}{% endautoescape %},
-  xkey: 'name',
-  ykeys: ['num_phds'],
-  ymax: 100,
-  labels: ['Count'],
-  hideHover: 'auto'
-});
+        var svg = container.append("svg").attr("width", width).attr("height", height);
+        var x = d3.scaleBand().domain(data.map(function (d) { return d.label; })).padding(0.2);
+        var y = d3.scaleLinear().domain([0, d3.max(data, function (d) { return d.value; })]).nice();
 
-new Morris.Bar({
-  element: 'specialization-counts',
-  data: {% autoescape off %}{{ specializationCounts }}{% endautoescape %},
-  xkey: 'name',
-  ykeys: ['count'],
-  labels: ['Count'],
-  hideHover: 'auto'
-});
+        // Measure the longest label to decide whether labels need angling and how much room they need.
+        // Very long labels are shortened on the axis; the tooltip shows them in full.
+        function short(label) { return label.length > 36 ? label.slice(0, 35) + "…" : label; }
+        var probe = svg.append("text").style("font-size", "11px");
+        var lengths = data.map(function (d) { probe.text(short(d.label)); return probe.node().getComputedTextLength(); });
+        probe.remove();
+        var longest = d3.max(lengths);
+        var angled = longest + 6 > (width - margin.left - margin.right) / data.length;
+        if (angled) {
+            margin.bottom = Math.min(longest * 0.75 + 15, height / 2);
+            // Angled labels hang down to the left, so leave room for the first one.
+            margin.left = Math.max(margin.left, Math.min(lengths[0] * 0.72 + 5, width * 0.4));
+        }
+        var plotWidth = width - margin.left - margin.right;
+
+        x.range([margin.left, width - margin.right]);
+        y.range([height - margin.bottom, margin.top]);
+
+        // With many bars (e.g. years), only label every nth one.
+        var every = Math.max(1, Math.ceil(data.length / Math.max(1, plotWidth / 16)));
+        var xAxis = d3.axisBottom(x).tickSizeOuter(0).tickFormat(short)
+            .tickValues(x.domain().filter(function (d, i) { return i % every === 0; }));
+
+        var xg = svg.append("g").attr("transform", "translate(0," + (height - margin.bottom) + ")").call(xAxis);
+        xg.selectAll("text").style("font-size", "11px");
+        if (angled) {
+            xg.selectAll("text").attr("text-anchor", "end").attr("dx", "-0.6em").attr("dy", "0.25em")
+                .attr("transform", "rotate(-45)");
+        }
+        svg.append("g").attr("transform", "translate(" + margin.left + ",0)")
+            .call(d3.axisLeft(y).tickValues(y.ticks(5).filter(Number.isInteger)).tickFormat(d3.format("d")))
+            .call(function (g) { g.select(".domain").remove(); })
+            .call(function (g) {
+                g.selectAll(".tick line").clone().attr("x2", plotWidth).attr("stroke-opacity", 0.1);
+            });
+
+        var tip = container.append("div").attr("class", "bar-chart-tip");
+        svg.append("g").selectAll("rect").data(data).join("rect")
+            .attr("class", "bar")
+            .attr("x", function (d) { return x(d.label); })
+            .attr("y", function (d) { return y(d.value); })
+            .attr("width", x.bandwidth())
+            .attr("height", function (d) { return y(0) - y(d.value); })
+            .on("mousemove", function (event, d) {
+                var pos = d3.pointer(event, container.node());
+                tip.style("display", "block").text(d.label + ": " + d.value)
+                    .style("left", (pos[0] + 12) + "px").style("top", (pos[1] - 28) + "px");
+            })
+            .on("mouseleave", function () { tip.style("display", "none"); });
+    }
+
+    draw();
+    var resizeTimer;
+    window.addEventListener("resize", function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(draw, 150);
+    });
+}
+
+barChart("phds-per-year", "No PhDs with a year recorded yet.");
+barChart("school-counts", "No schools have 15 or more PhDs yet.");
+barChart("specialization-counts", "No specializations recorded yet.");
 </script>
 {% endblock %}
