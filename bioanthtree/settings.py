@@ -123,6 +123,10 @@ LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/claim/"
 
 
+# django-ajax-selects: don't inject a second jQuery/jQuery UI; default.html loads them.
+AJAX_SELECT_BOOTSTRAP = False
+
+
 # Email
 
 EMAIL_BACKEND = os.environ.get("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")

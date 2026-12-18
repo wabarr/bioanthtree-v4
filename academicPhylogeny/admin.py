@@ -5,7 +5,28 @@ from academicPhylogeny.models import (
     school, socialMediaPosts, specialization, userContact,
 )
 from ajax_select import make_ajax_form
+from django.forms import Script
 import json
+
+
+class AjaxSelectAdminMixin:
+    """Add jQuery UI to admin pages that use ajax_select widgets.
+
+    AJAX_SELECT_BOOTSTRAP is off (the public site loads jQuery itself), so the
+    admin has to provide jQuery UI. It must load after Django's jQuery and
+    before jquery.init.js, which removes jQuery from window.
+    """
+
+    class Media:
+        js = [
+            "admin/js/vendor/jquery/jquery.js",
+            Script("https://code.jquery.com/ui/1.14.2/jquery-ui.min.js",
+                   integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS",
+                   crossorigin="anonymous"),
+            "ajax_select/js/ajax_select.js",
+            "admin/js/jquery.init.js",
+        ]
+        css = {"all": ["https://code.jquery.com/ui/1.14.2/themes/base/jquery-ui.min.css"]}
 
 # Register your models here.
 
@@ -13,7 +34,7 @@ class UserContactAdmin(admin.ModelAdmin):
     search_fields = ["last_name","first_name","message", "email"]
     list_display = ["last_name","first_name","date_sent",'dealt_with']
 
-class PhDAdmin(admin.ModelAdmin):
+class PhDAdmin(AjaxSelectAdminMixin, admin.ModelAdmin):
     search_fields = ["lastName","firstName","id"]
     list_filter = ["school", "validated"]
     list_editable = ["validated"]
@@ -76,7 +97,7 @@ class SocialMediaPostsAdmin(admin.ModelAdmin):
 class SpecializationAdmin(admin.ModelAdmin):
     list_display = ("id", "name")
 
-class LegacyPictureAdmin(admin.ModelAdmin):
+class LegacyPictureAdmin(AjaxSelectAdminMixin, admin.ModelAdmin):
     form = make_ajax_form(LegacyPicture,
                           {'associated_PhD':'PhD'}
                           )

@@ -1,13 +1,11 @@
 {% extends "default.html" %}
 {% load static %}
-{% block extrastyle %}
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis/4.20.0/vis.min.css" type="text/css"/>
-{% endblock %}
 
 {% block content %}
 
     {% if selectedPerson %}
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/vis/4.20.0/vis.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vis-network@10.1.7/standalone/umd/vis-network.min.js"
+            integrity="sha384-0X3aH0pV8htSY+aem8K/xXwuj2cOZ9bAKBSoqeEjsaADBkagvH/yszS+c5SsqEQw" crossorigin="anonymous"></script>
 
 
     <div class="container">
@@ -89,6 +87,7 @@
     // initialize your network!
     var network = new vis.Network(container, data, options);
     network.on("click", function( params ) {
+        if (params.nodes.length === 0) { return; }  // clicked empty space
         $.getJSON("/get_network_JSON/" + params.nodes + "/", function( data ){
                 nodesObj=JSON.parse(data.nodes);
                 edgesObj=JSON.parse(data.edges);
@@ -115,20 +114,11 @@
 
             if(nodesAdded === true) {
                 setTimeout(function(){
-                network.fit({
-                nodes: getNodeIDs(),
-                animation: true
-                });
-            }, 1500);
+                    network.fit({animation: true});
+                }, 1500);
             };
         });
     });
-    var getNodeIDs = function(){
-        var output = []
-        $.each(nodes, function(n){
-            output.push(n.id);
-        });
-    };
 
 </script>
 {% endblock %}
