@@ -127,15 +127,6 @@ function fetchResults(){
         success: function(data){
             $('#people-search-results').html(data);
             $(document).trigger("search-results-loaded");
-            {% if request.user.username != "wabarr"  %}
-                ga('send', {
-                hitType: 'event',
-			    eventCategory: 'ajax-search-query',
-			    eventAction: 'query-sent',
-			    eventLabel: JSON.stringify(GETparams)
-		        }
-		        );
-            {% endif %}
         }
     });
 }

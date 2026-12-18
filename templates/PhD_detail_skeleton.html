@@ -101,14 +101,6 @@
     var network = new vis.Network(container, data, options);
     network.on("click", function( params ) {
         if (params.nodes.length === 0) { return; }  // clicked empty space
-        {% if request.user.username != "wabarr"  %}
-        ga('send', {
-			hitType: 'event',
-			eventCategory: 'network-click',
-			eventAction: 'expand-node',
-			eventLabel: params.nodes
-		});
-        {% endif %}
         $.getJSON("/get_network_JSON/" + params.nodes + "/", function( data ){
                 nodesObj=JSON.parse(data.nodes);
                 edgesObj=JSON.parse(data.edges);
@@ -140,24 +132,5 @@
             };
         });
     });
-
-    {% if request.user.username != "wabarr"  %}
-        $(".vis-button").click(function(){
-            ga('send', {
-			hitType: 'event',
-			eventCategory: 'network-click',
-			eventAction: 'network-navigate-button',
-			eventLabel: $(this).attr("class")
-		    });
-        });
-        $("#network-hints-icon-link").click(function(){
-            ga('send', {
-			hitType: 'event',
-			eventCategory: 'network-hints',
-			eventAction: 'network-hints-trigger-modal',
-			eventLabel: 'network-hints-trigger-modal'
-		    });
-        });
-    {% endif %}
     </script>
 {% endblock %}
