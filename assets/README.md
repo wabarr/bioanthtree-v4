@@ -1,4 +1,6 @@
-Put the site's own static files here (e.g. `css/style.css`, `js/cleanup.js`,
-`images/tree-logo-white.png`). They were never committed in v3; copy them
-from the production server's `static/` folder, excluding the `admin/` and
-`ajax_select/` subfolders, which come from installed packages.
+The site's own static files: `css/style.css`, the AJAX helper scripts in
+`js/`, and the logo, favicon, share and about-page images in `images/`.
+
+In v3 these lived only in the server's gitignored `static/` folder; they are
+committed here now. `manage.py collectstatic` copies them into `static/`
+along with the files from installed packages (`admin/`, `ajax_select/`).
