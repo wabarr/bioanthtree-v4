@@ -10,3 +10,16 @@ venv/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Copied from the old server but not referenced by any template
+assets/css/materialize.css
+assets/css/materialize.min.css
+assets/fonts/
+assets/images/AndrewBarr.png
+assets/images/LizaShapiro.png
+assets/images/fb_default_share_img-BUIKSTRA.png
+assets/images/ic_person_black_24px.svg
+assets/js/init.js
+assets/js/materialize.js
+assets/js/materialize.min.js
+assets/js/perfect-scrollbar/
