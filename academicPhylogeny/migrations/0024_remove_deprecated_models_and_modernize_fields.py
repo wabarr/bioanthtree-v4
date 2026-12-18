@@ -10,25 +10,55 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AlterUniqueTogether(
-            name='person',
-            unique_together=None,
-        ),
-        migrations.RemoveField(
-            model_name='person',
-            name='school',
-        ),
-        migrations.RemoveField(
-            model_name='person',
-            name='specialization',
-        ),
-        migrations.RemoveField(
-            model_name='suggestedphdtextupdate',
-            name='PhD',
-        ),
-        migrations.RemoveField(
-            model_name='suggestedphdtextupdate',
-            name='approver',
+        # The deprecated person/connection/suggestedPhDTextUpdate tables are
+        # dropped with plain SQL. The production database's tables date from
+        # 2017 and declare their unique constraints inline, which Django 5.2's
+        # SQLite introspection doesn't find, so the step-by-step operations
+        # (kept below as state-only) fail there with "Found wrong number (0)
+        # of constraints". Not reversible: restore from a backup instead.
+        migrations.SeparateDatabaseAndState(
+            database_operations=[
+                migrations.RunSQL(
+                    [
+                        'DROP TABLE IF EXISTS "connection_advisor"',
+                        'DROP TABLE IF EXISTS "connection"',
+                        'DROP TABLE IF EXISTS "person_specialization"',
+                        'DROP TABLE IF EXISTS "person"',
+                        'DROP TABLE IF EXISTS "academicPhylogeny_suggestedphdtextupdate"',
+                    ],
+                ),
+            ],
+            state_operations=[
+                migrations.AlterUniqueTogether(
+                    name='person',
+                    unique_together=None,
+                ),
+                migrations.RemoveField(
+                    model_name='person',
+                    name='school',
+                ),
+                migrations.RemoveField(
+                    model_name='person',
+                    name='specialization',
+                ),
+                migrations.RemoveField(
+                    model_name='suggestedphdtextupdate',
+                    name='PhD',
+                ),
+                migrations.RemoveField(
+                    model_name='suggestedphdtextupdate',
+                    name='approver',
+                ),
+                migrations.DeleteModel(
+                    name='connection',
+                ),
+                migrations.DeleteModel(
+                    name='person',
+                ),
+                migrations.DeleteModel(
+                    name='suggestedPhDTextUpdate',
+                ),
+            ],
         ),
         migrations.AlterField(
             model_name='legacypicture',
@@ -59,14 +89,5 @@ class Migration(migrations.Migration):
             model_name='userprofilepicture',
             name='photo',
             field=models.ImageField(upload_to=''),
-        ),
-        migrations.DeleteModel(
-            name='connection',
-        ),
-        migrations.DeleteModel(
-            name='person',
-        ),
-        migrations.DeleteModel(
-            name='suggestedPhDTextUpdate',
         ),
     ]

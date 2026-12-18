@@ -82,10 +82,11 @@ Do this locally before touching the server:
 
    ```bash
    ../django-env/bin/python manage.py shell -c "from academicPhylogeny.models import PhD, school, UserProfile; print(PhD.objects.count(), school.objects.count(), UserProfile.objects.count())"
-   ../django-env/bin/python manage.py migrate
+   ../django-env/bin/python manage.py migrate --fake-initial
    ```
 
-   Only `0023` and `0024` should apply (see below), and the counts should not change.
+   `--fake-initial` is required for this first upgrade (see below). The counts
+   should not change.
 4. Click through `/people/`, `/trends/`, `/tree/` and a few detail pages with the real data.
 
 ### 2. Get the code and install it on the server
@@ -119,7 +120,7 @@ that contains it (SQLite needs this), and `media/`.
 ### 4. Migrate, collect static files, check
 
 ```bash
-../django-env/bin/python manage.py migrate
+../django-env/bin/python manage.py migrate --fake-initial   # first upgrade only
 ../django-env/bin/python manage.py collectstatic --noinput
 ../django-env/bin/python manage.py check --deploy
 ```
@@ -210,13 +211,25 @@ sudo systemctl restart bioanthtree
 ## Upgrading the production database from v3
 
 The existing migrations are kept, so the v3 SQLite database upgrades in place.
-Only `0023` and `0024` apply:
+Run the first upgrade with `migrate --fake-initial`. This was tested on a copy
+of the production database in December 2026: no PhD, school, user or profile
+data changed.
 
 - `0023_usercontact` adds `userContact` to the migration history. Its table
   was created outside migrations in v3, so it creates the table only if it is
   missing.
 - `0024` drops the deprecated `person`, `connection` and
-  `suggestedPhDTextUpdate` tables and modernises some field definitions.
+  `suggestedPhDTextUpdate` tables (the v1 data that v3 already copied into
+  `PhD`) and modernises some field definitions. The drop is done with plain
+  SQL because the 2017 tables declare their unique constraints in a form
+  Django 5.2 doesn't detect. It can't be reversed; restore from a backup.
+- The production database's migration history has no entries for Django's
+  `admin` and `sessions` apps, though their tables exist. Without
+  `--fake-initial`, `migrate` tries to create `django_admin_log` and
+  `django_session` again and fails. With it, Django marks those two initial
+  migrations as applied (it shows `FAKED`) and runs the rest normally.
+- Django's own `admin` and `auth` apps also apply a few small updates, and
+  `auth_permission` gains rows for models that never had permissions.
 
 ## Notes
 
