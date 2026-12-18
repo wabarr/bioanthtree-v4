@@ -2,6 +2,9 @@
 
 {% block extra_script %}
 <script type="text/javascript">
+// In the admin, jQuery is only available as django.jQuery.
+(function ($) {
+    if (!$) { return; }
     $("#{{html_id}}_on_deck").on('added', function() {
         // only redirect if called from the search page
         if (window.location.pathname === '/people/') {
@@ -27,5 +30,6 @@
            $("#add_button").hide()
         }
     });
+})(window.jQuery || (window.django && window.django.jQuery));
 </script>
 {% endblock %}

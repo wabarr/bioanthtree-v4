@@ -2,11 +2,18 @@
 
 {% block extra_script %}
 <script type="text/javascript">
+// This widget is also used on the add/suggest-edit forms and in the admin,
+// where jQuery is only available as django.jQuery. Only the people search page
+// defines fetchResults() (in a script further down the page, so check when
+// the event fires), and the search-specific actions run only there.
+(function ($) {
+    if (!$) { return; }
     $("#{{html_id}}_on_deck").on('added', function() {
-            fetchResults();
+        if (typeof fetchResults === 'function') { fetchResults(); }
     });
     $("#{{html_id}}_on_deck").on('killed', function() {
-      cleanUp();
+        if (typeof fetchResults === 'function') { cleanUp(); }
     });
+})(window.jQuery || (window.django && window.django.jQuery));
 </script>
 {% endblock %}
