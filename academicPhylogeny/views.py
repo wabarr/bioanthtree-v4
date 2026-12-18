@@ -263,8 +263,9 @@ class PhDDetailView(TemplateView):
         try:
             thePhD = PhD.objects.exclude(validated=False).get(URL_for_detail__exact=URL_for_detail)
             students = PhD.objects.filter(advisor__id=thePhD.id).order_by("year")
-            nodes = thePhD.network_nodes_formatted
-            edges = thePhD.network_edges_formatted
+            # Parsed here so the template can emit them safely with json_script
+            nodes = json.loads(thePhD.network_nodes_formatted)
+            edges = json.loads(thePhD.network_edges_formatted)
         except:
             thePhD = None
             students = None

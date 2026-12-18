@@ -127,7 +127,7 @@ $(document).ready(function() {
                 $("#ajax-form-messages").html("Success! The school has been added to the database! <br>Please close this pop-up search for the school you just added.");
             },
             error: function(data) {
-                $("#ajax-form-messages").html("Error!" + data["responseText"]);
+                $("#ajax-form-messages").text("Error! " + data["responseText"]);
             }
         });
         return false;

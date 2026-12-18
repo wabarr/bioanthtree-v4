@@ -70,13 +70,16 @@
 
 
 {% block javascript_doc_ready %}
+{% if thePhD %}
+    {{ nodes|json_script:"network-nodes" }}
+    {{ edges|json_script:"network-edges" }}
     <script type="text/javascript">
     $(".modal").modal();
 
     // create a network
     var container = document.getElementById('PhDnetwork');
-    var nodes = new vis.DataSet({{ nodes|safe }})
-    var edges = new vis.DataSet({{ edges|safe }})
+    var nodes = new vis.DataSet(JSON.parse(document.getElementById('network-nodes').textContent) || [])
+    var edges = new vis.DataSet(JSON.parse(document.getElementById('network-edges').textContent) || [])
     // provide the data in the vis format
     var data = {
         nodes: nodes,
@@ -133,4 +136,5 @@
         });
     });
     </script>
+{% endif %}
 {% endblock %}

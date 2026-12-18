@@ -101,6 +101,27 @@ class PublicPageTests(BaseTestCase):
     def test_random_redirects(self):
         self.assertEqual(self.client.get("/random/").status_code, 302)
 
+    def test_autocomplete_display_escapes_names(self):
+        evil = "<img src=x onerror=alert(1)>"
+        school.objects.create(name="Evil " + evil)
+        PhD.objects.create(firstName=evil, lastName="Person", school=self.school, validated=False,
+                           submitter_email="x@y.edu", source_of_info="test")
+        for channel, term in [("school", "Evil"), ("PhD", "Person")]:
+            with self.subTest(channel=channel):
+                response = self.client.get("/ajax_select/ajax_lookup/%s" % channel, {"term": term})
+                body = response.content.decode()
+                self.assertNotIn("<img", body)
+                self.assertIn("&lt;img", body)
+
+    def test_detail_network_data_cannot_close_script(self):
+        evil = PhD.objects.create(firstName="</script><script>alert(1)</script>", lastName="Advisor",
+                                  school=self.school, validated=False,
+                                  submitter_email="x@y.edu", source_of_info="test")
+        self.root.advisor.add(evil)
+        response = self.client.get("/detail/Ada_Root/")
+        self.assertNotContains(response, "<script>alert(1)")
+        self.assertContains(response, '<script id="network-nodes" type="application/json">')
+
     def test_trends_chart_data(self):
         # Ada (1950) is before the 1960 cutoff; Harvard has fewer than 15 PhDs
         response = self.client.get("/trends/")

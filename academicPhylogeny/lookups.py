@@ -2,6 +2,7 @@ from ajax_select import register, LookupChannel
 from .models import school, PhD, specialization
 from django.db.models import Value
 from django.db.models.functions import Concat
+from django.utils.html import format_html
 
 @register('school')
 class TagLookup(LookupChannel):
@@ -12,7 +13,7 @@ class TagLookup(LookupChannel):
         return self.model.objects.filter(name__contains=q)
 
     def format_item_display(self, item):
-        return "<div class='chip blue darken-1 white-text'>%s</div>" % item.name
+        return format_html("<div class='chip blue darken-1 white-text'>{}</div>", item.name)
 
     def check_auth(self, request):
             return True
@@ -30,7 +31,7 @@ class PhDLookup(LookupChannel):
         return queryset.filter(fullName__icontains=q)
 
     def format_item_display(self, item):
-        return "<div class='chip'>%s %s</div>" % (item.firstName, item.lastName)
+        return format_html("<div class='chip'>{} {}</div>", item.firstName, item.lastName)
 
 @register('specialization')
 class SpecializationLookup(LookupChannel):
