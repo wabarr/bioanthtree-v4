@@ -132,6 +132,8 @@ $(document).ready(function() {
     $("#id_PhD").hide();
     $("label[for='id_PhD']").hide();
     $("label[for='id_suggested_update_fixture']").hide();
+    // Without this, Materialize shows the first specialization as if it were chosen
+    $('#id_specialization').prepend($('<option value="" disabled>').text('Choose one or more'));
     $('#id_specialization').material_select();
     $('#id_submitter_user').hide();
     $('label[for="id_submitter_user"]').hide();

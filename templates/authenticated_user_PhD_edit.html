@@ -103,6 +103,8 @@
 {% block javascript_doc_ready %}
 <script>
 $(document).ready(function() {
+    // Without this, Materialize shows the first specialization as if it were chosen
+    $('#id_specialization').prepend($('<option value="" disabled>').text('Choose one or more'));
     $('select').material_select();
   });
 

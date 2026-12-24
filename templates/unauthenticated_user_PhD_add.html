@@ -119,6 +119,8 @@
 <script src="{% static 'js/ajax_CSRF.js' %}"></script>
 <script>
 $(document).ready(function() {
+    // Without this, Materialize shows the first specialization as if it were chosen
+    $('#id_specialization').prepend($('<option value="" disabled>').text('Choose one or more'));
     $('select').material_select();
     $("#add_school").modal();
 
