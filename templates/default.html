@@ -55,6 +55,14 @@
   <!--  Scripts-->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/materialize/0.100.1/js/materialize.min.js"></script>
   <script>$(".button-collapse").sideNav()</script>
+  <script>
+    // Materialize 0.100 opens a select on mousedown, on top of its own box, so the
+    // button is released over the menu. Browsers send that click to the wrapper, and
+    // Materialize treats it as a click outside and closes the menu again. Ignore it.
+    $(document).on("click", ".select-wrapper", function (e) {
+      if (e.target === this) { e.stopImmediatePropagation(); }
+    });
+  </script>
   {% block javascript_doc_ready %}{% endblock %}
   <!-- 100% privacy-first analytics -->
     <script async src="https://scripts.simpleanalyticscdn.com/latest.js"></script>
