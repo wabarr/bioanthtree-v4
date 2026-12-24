@@ -26,6 +26,7 @@ from .models import (
     PhD, PhDupdate, UserProfile, UserProfilePicture, frequently_asked_question, school,
     specialization, userContact,
 )
+from .similar_names import find_similar_people
 
 
 def is_ajax(request):
@@ -209,8 +210,9 @@ class ContactView(CreateView):
     form_class = UserContactAddForm
     success_url = "/thanks/"
 
-class PreAddPhDView(TemplateView):
-    template_name = "pre_add_phd.html"
+class CorrectionSearchView(TemplateView):
+    # pick whose entry to correct; the choice leads to SubmitPhDUpdateView
+    template_name = "correction_search.html"
 
     def get_context_data(self, **kwargs):
         context=super().get_context_data(**kwargs)
@@ -234,6 +236,21 @@ class AddPhDView(CreateView):
         context = super().get_context_data(**kwargs)
         context["school_add_form"] = SchoolAddForm()
         return context
+
+def similar_people(request):
+    # used by the add form to warn that someone may already be listed
+    people = find_similar_people(request.GET.get("firstName"), request.GET.get("lastName"))
+    return JsonResponse({"people": [
+        {
+            "name": str(person),
+            "year": person.year,
+            "school": person.school.name,
+            "pending": person.validated is False,
+            "detail_url": "/detail/%d/" % person.pk,
+            "correct_url": "/suggest_change/%d/" % person.pk,
+        }
+        for person in people
+    ]})
 
 class PhDListView(ListView):
     template_name = "PhD_search_results.html"

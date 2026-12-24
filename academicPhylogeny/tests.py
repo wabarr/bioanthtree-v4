@@ -70,7 +70,7 @@ class PhDModelTests(BaseTestCase):
 class PublicPageTests(BaseTestCase):
     def test_pages_render(self):
         for url in ["/", "/people/", "/FAQ/", "/about/", "/trends/", "/tree/", "/edges/", "/photos/",
-                    "/missing/", "/cookie-policy/", "/submit/", "/submit_post_search/", "/thanks/",
+                    "/missing/", "/cookie-policy/", "/submit/", "/correct/", "/thanks/",
                     "/login/", "/password_reset/", "/contact/", "/suggest_change/%d/" % self.kid.pk,
                     "/detail/Ada_Root/", "/sitemap.xml"]:
             with self.subTest(url=url):
@@ -97,6 +97,50 @@ class PublicPageTests(BaseTestCase):
         response = self.client.get("/ajax_select/ajax_lookup/PhD", {"term": "ada"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual([str(item["pk"]) for item in response.json()], [str(self.root.pk)])
+
+    def test_name_lookup_matches_each_word(self):
+        fred = PhD.objects.create(firstName="Fred Hines", lastName="Smith", school=self.school, validated=True,
+                                  submitter_emailed_after_approval=True, submitter_email="a@b.edu",
+                                  source_of_info="test")
+        response = self.client.get("/ajax_select/ajax_lookup/PhD", {"term": "fred smith"})
+        self.assertEqual([str(item["pk"]) for item in response.json()], [str(fred.pk)])
+
+    def similar(self, first, last):
+        response = self.client.get("/similar_people/", {"firstName": first, "lastName": last})
+        self.assertEqual(response.status_code, 200)
+        return [person["name"] for person in response.json()["people"]]
+
+    def test_similar_people(self):
+        for first, last, validated in [("Fred Hines", "Smith", True), ("Tanya", "Smith", True),
+                                       ("Jay", "Reti", True), ("Denné", "Reed", False),
+                                       ("Carel", "van Schaik", True)]:
+            PhD.objects.create(firstName=first, lastName=last, school=self.school, validated=validated,
+                               submitter_emailed_after_approval=True, submitter_email="a@b.edu",
+                               source_of_info="test")
+        self.assertEqual(self.similar("Fred", "smith"), ["Fred Hines Smith"])
+        self.assertEqual(self.similar("F.", "Smith"), ["Fred Hines Smith"])
+        self.assertEqual(self.similar("Joseph", "Reti"), ["Jay Reti"])  # same initial
+        self.assertEqual(self.similar("Denne", "Reed"), ["Denné Reed"])  # accents, still pending
+        self.assertEqual(self.similar("Carel", "van Dyke"), [])
+        self.assertEqual(self.similar("Zoe", "Smith"), [])
+        self.assertEqual(self.similar("", "Smith"), [])
+        self.assertEqual(self.client.get("/similar_people/").json(), {"people": []})
+
+    def add_person(self, first, last):
+        return self.client.post("/submit/", {
+            "firstName": first, "lastName": last, "school": self.school.pk, "advisor": "|%d|" % self.root.pk,
+            "specialization": [self.spec.pk], "submitter_email": "new@b.edu", "source_of_info": "test"})
+
+    def test_add_person(self):
+        self.assertRedirects(self.add_person("New", "Person"), "/thanks/")
+        self.assertFalse(PhD.objects.get(firstName="New", lastName="Person").validated)
+
+    def test_add_person_with_existing_name(self):
+        response = self.add_person("Ada", "Root")
+        self.assertContains(response, "Someone with exactly this name is already in the database.")
+
+    def test_old_add_address_redirects(self):
+        self.assertRedirects(self.client.get("/submit_post_search/"), "/submit/", status_code=301)
 
     def test_random_redirects(self):
         self.assertEqual(self.client.get("/random/").status_code, 302)

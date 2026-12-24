@@ -9,11 +9,12 @@ from ajax_select import urls as ajax_select_urls
 from academicPhylogeny.sitemaps import PhDSitemap
 from academicPhylogeny.views import (
     AboutView, AddPhDView, AfterCreateUserprofileView, ClaimPhDView, ContactView, CookiePolicy,
-    EdgesView, FAQView, HomePageView, MissingData, PhD_EditView, PhD_numeric_detail_view,
-    PhD_profile_EditView, PhDDetailView, PhDListView, PhDTemplateView, PreAddPhDView,
+    CorrectionSearchView, EdgesView, FAQView, HomePageView, MissingData, PhD_EditView, PhD_numeric_detail_view,
+    PhD_profile_EditView, PhDDetailView, PhDListView, PhDTemplateView,
     ProfilePicListView, SchoolAddView, SubmitPhDUpdateView, ThanksView, TreeView, TrendsView,
     UserCreatedView, UserCreateView, UserProfilePictureChangeView, UserProfilePictureUploadView,
     ValidateView, checkValidateQueueView, getNetworkJSONView, phdcsv, randomPerson,
+    similar_people,
 )
 
 urlpatterns = [
@@ -32,8 +33,10 @@ urlpatterns = [
     re_path(r"^about/", AboutView.as_view()),
     re_path(r"^people/", PhDTemplateView.as_view(), name="people_search"),
     re_path(r"^people_ajax/", PhDListView.as_view()),
-    path("submit/", PreAddPhDView.as_view()),
-    path("submit_post_search/", AddPhDView.as_view()),
+    path("submit/", AddPhDView.as_view(), name="add-person"),
+    path("submit_post_search/", RedirectView.as_view(pattern_name="add-person", permanent=True)),
+    path("similar_people/", similar_people),
+    path("correct/", CorrectionSearchView.as_view()),
     path("suggest_change/<int:pk>/", SubmitPhDUpdateView.as_view()),
     re_path(r"^random/", randomPerson),
     path("tree/", TreeView.as_view()),

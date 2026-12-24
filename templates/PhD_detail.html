@@ -4,10 +4,10 @@
         <div class="card-content">
             <span class="card-title center" style="font-size:30px;">
                 {{ thePhD }}{% if thePhD.year %} ({{ thePhD.year }}){% endif %}
-                {% if not request.user == thePhD.userprofile.user %}
-                    <a class="tooltipped" data-tooltip="Suggest an edit for this person" href="/suggest_change/{{ thePhD.id }}/"><i class="material-icons">edit</i></a>
-                {% endif %}
             </span>
+            {% if not request.user == thePhD.userprofile.user %}
+                <p class="center"><a href="/suggest_change/{{ thePhD.id }}/"><i class="material-icons tiny">edit</i> Suggest a correction</a></p>
+            {% endif %}
             <div class="card-tabs">
                 <ul class="tabs tabs-fixed-width">
                     {% if thePhD.userprofile.userprofilepicture or thePhD.legacypicture %}

@@ -28,7 +28,10 @@ class PhDLookup(LookupChannel):
 
     def get_query(self, q, request):
         queryset = PhD.objects.annotate(fullName=Concat('firstName',Value(' '),'lastName'))
-        return queryset.filter(fullName__icontains=q)
+        # Match each word separately, so "David Frayer" finds "David Wayne Frayer"
+        for word in q.split():
+            queryset = queryset.filter(fullName__icontains=word)
+        return queryset
 
     def format_item_display(self, item):
         return format_html("<div class='chip'>{} {}</div>", item.firstName, item.lastName)

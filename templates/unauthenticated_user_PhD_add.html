@@ -13,7 +13,7 @@
             <div class="col s12">
                 <div class="card">
                     <div class="card-content">
-                        <form action="/submit_post_search/" method="post" novalidate >{% csrf_token %}
+                        <form action="/submit/" method="post" novalidate >{% csrf_token %}
                             {{ form.non_field_errors }}
                             <div class="row section">
                                 <div class="col s12 m6">
@@ -25,6 +25,13 @@
                                     {{ form.lastName.errors }}
                                     {{ form.lastName.label_tag }}
                                     {{ form.lastName }}
+                                </div>
+                                <div class="col s12" aria-live="polite">
+                                    <div id="similar-people" class="card-panel amber lighten-5" style="display:none;">
+                                        <strong>Already listed?</strong>
+                                        <ul id="similar-people-list"></ul>
+                                        <p>If this is someone else, carry on. If they have exactly the same name, add a middle name or initial.</p>
+                                    </div>
                                 </div>
                             </div>
                             <div class="row section">
@@ -133,7 +140,36 @@ $(document).ready(function() {
         return false;
     });
 
-
+    // Warn about people who may already be listed, while the name is typed
+    var timer = null;
+    var latest = 0;
+    function newTabLink(url, text) {
+        return $("<a>", {href: url, target: "_blank", rel: "noopener"}).text(text);
+    }
+    function checkSimilarPeople() {
+        var request = ++latest;
+        var names = {firstName: $("#id_firstName").val(), lastName: $("#id_lastName").val()};
+        $.getJSON("/similar_people/", names, function (data) {
+            if (request !== latest) { return; }  // a newer check is on its way
+            var list = $("#similar-people-list").empty();
+            $.each(data.people, function (i, person) {
+                var item = $("<li>").text(person.name + " (" + (person.year ? person.year + ", " : "") + person.school + ") ");
+                if (person.pending) {
+                    item.append("– already submitted, waiting for a moderator");
+                } else {
+                    item.append(newTabLink(person.detail_url, "View"), " · ",
+                                newTabLink(person.correct_url, "Suggest a correction"));
+                }
+                list.append(item);
+            });
+            $("#similar-people").toggle(data.people.length > 0);
+        });
+    }
+    $("#id_firstName, #id_lastName").on("input", function () {
+        clearTimeout(timer);
+        timer = setTimeout(checkSimilarPeople, 400);
+    });
+    checkSimilarPeople();  // the form may come back filled in, with errors
 });
 
 </script>

@@ -11,23 +11,14 @@
             redirect2detail($("#{{html_id}}").val());
         }
 
-        if(window.location.pathname === '/submit/'){
-            $("#name-container").text("edit " + $("#id_search_by_name_on_deck").find(".chip").html());
-            $("#edit_button").attr('href', "/suggest_change/" + $("#{{html_id}}").val()).show()
-            $("#or").show()
-            $("#add_button").show()
+        if (window.location.pathname === '/correct/') {
+            window.location.href = "/suggest_change/" + $("#{{html_id}}").val() + "/";
         }
-
     });
 
     $("#{{html_id}}_on_deck").on('killed', function() {
         if (window.location.pathname === '/people/') {
             cleanUp();
-        }
-        if (window.location.pathname === '/submit/') {
-           $("#edit_button").hide();
-           $("#or").hide()
-           $("#add_button").hide()
         }
     });
 })(window.jQuery || (window.django && window.django.jQuery));

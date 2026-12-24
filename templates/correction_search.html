@@ -1,0 +1,15 @@
+{% extends "default.html" %}
+
+{% block content %}
+    <div class="container">
+        <div class="row">
+            <div class="col s12">
+                <h3>Suggest A Correction</h3>
+                <p>Whose entry needs correcting? Start typing their name, then pick them from the list.</p>
+                {% comment %}Picking a name opens the correction form: see ajax_select/autocompleteselect_PhD.html{% endcomment %}
+                {{ form.media }}{{ form.search_by_name.label_tag }}{{ form.search_by_name }}
+                <p>Can't find them? <a href="/submit/">Add them to the database</a>.</p>
+            </div>
+        </div>
+    </div>
+{% endblock %}

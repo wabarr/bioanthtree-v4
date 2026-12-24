@@ -1,3 +1,4 @@
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.forms import ValidationError
 from django.utils.datastructures import MultiValueDictKeyError
 from django.contrib.auth.models import User as UserTable
@@ -26,6 +27,12 @@ class PhDAddForm(ModelForm):
     class Meta:
         model = PhD
         fields = ["firstName","lastName","year","school","advisor","specialization", "id", "submitter_email", "source_of_info", "submitter_user"]
+        error_messages = {
+            NON_FIELD_ERRORS: {
+                "unique_together": "Someone with exactly this name is already in the database. "
+                                   "If this is a different person, add a middle name or initial.",
+            }
+        }
     school = AutoCompleteSelectField("school", help_text=None)
     advisor = AutoCompleteSelectMultipleField("PhD", required=True, help_text=None)
 
