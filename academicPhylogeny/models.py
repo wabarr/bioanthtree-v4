@@ -280,6 +280,7 @@ class UserProfile(models.Model):
     reputation_points = models.IntegerField(default=10)
     research_website = models.URLField(null=True, blank=True)
     research_blurb = models.TextField(max_length=2000, verbose_name="Describe your research program (2000 characters max)", null=True, blank=True)
+    feature_on_bluesky = models.BooleanField(default=True, verbose_name="You may feature my profile and photo on your Bluesky account")
 
     def __str__(self):
         return "%s = %s" % (self.user, self.associated_PhD.firstName + " " + self.associated_PhD.lastName)
@@ -306,11 +307,13 @@ class UserProfile(models.Model):
 
 
 class socialMediaPosts(models.Model):
-    # historical record of posts made by the (now removed) post2social command
+    # Record of posts. facebook and twitter are history, from the removed
+    # post2social command; post_to_bluesky sets bluesky.
     PhD = models.ForeignKey(PhD, on_delete=models.CASCADE)
     date_posted = models.DateTimeField(auto_now_add=True)
     facebook = models.BooleanField(default=True)
     twitter = models.BooleanField(default=True)
+    bluesky = models.BooleanField(default=False)
 
     def __str__(self):
         return str(self.PhD) + " " + str(self.date_posted.date())

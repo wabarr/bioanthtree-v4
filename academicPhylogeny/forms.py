@@ -160,7 +160,7 @@ class UserProfileEditForm(ModelForm):
 
     class Meta:
         model = UserProfile
-        fields = ('current_position','current_affiliation', "research_website", 'research_blurb')
+        fields = ('current_position','current_affiliation', "research_website", 'research_blurb', "feature_on_bluesky")
 
 class PhDValidateForm(ModelForm):
     class Meta:

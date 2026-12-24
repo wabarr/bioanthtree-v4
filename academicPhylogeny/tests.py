@@ -1,12 +1,17 @@
 import csv
 import io
 import json
+from unittest import mock
 
 from django.contrib.auth.models import Permission, User
 from django.core import mail
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 
-from .models import PhD, PhDupdate, UserProfile, school, specialization, userContact
+import requests
+
+from .bluesky import MAX_POST_LENGTH, people_to_feature, write_post
+from .models import PhD, PhDupdate, UserProfile, school, socialMediaPosts, specialization, userContact
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -257,3 +262,71 @@ class AuthTests(BaseTestCase):
                     "/admin/academicPhylogeny/legacypicture/add/"]:
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 200)
+
+
+@override_settings(BLUESKY_HANDLE="tree.example", BLUESKY_APP_PASSWORD="app-pass")
+class BlueskyTests(BaseTestCase):
+    def setUp(self):
+        user = User.objects.create_user("bo", "bo@uni.edu", "x")
+        # alert_email_sent stops save() from calling Mailchimp
+        self.profile = UserProfile.objects.create(user=user, associated_PhD=self.kid, moderator_approved=True,
+                                                  alert_email_sent=True)
+
+    def run_command(self, *args):
+        out = io.StringIO()
+        call_command("post_to_bluesky", *args, stdout=out)
+        return out.getvalue()
+
+    def test_only_approved_claims_that_have_not_opted_out(self):
+        self.assertEqual(list(people_to_feature()), [self.kid])  # not Ada, who is unclaimed
+        for field in ["moderator_approved", "feature_on_bluesky"]:
+            with self.subTest(field=field):
+                UserProfile.objects.update(**{field: False})
+                self.assertEqual(list(people_to_feature()), [])
+                UserProfile.objects.update(**{field: True})
+
+    def test_old_twitter_posts_do_not_count(self):
+        socialMediaPosts.objects.create(PhD=self.kid, facebook=False, twitter=True)
+        self.assertEqual(list(people_to_feature()), [self.kid])
+
+    def test_post_text(self):
+        self.assertEqual(write_post(self.kid), "Bo (Robert) O'Kid completed a PhD at Harvard in 1980, advised by Ada Root.")
+        self.assertEqual(write_post(self.root), "Ada Root completed a PhD at Harvard in 1950. "
+                                                "Root has advised 1 PhD in our database.")
+        self.school.name = "H" * 100
+        self.school.save()
+        for i in range(4):
+            self.kid.advisor.add(PhD.objects.create(
+                firstName="A" * 90, lastName=str(i), school=self.school, validated=True,
+                submitter_emailed_after_approval=True, submitter_email="a@b.edu", source_of_info="test"))
+        text = write_post(PhD.objects.get(pk=self.kid.pk))
+        self.assertLessEqual(len(text), MAX_POST_LENGTH)
+        self.assertNotIn("advised by", text)
+
+    @mock.patch("academicPhylogeny.bluesky.requests.post")
+    def test_dry_run_sends_nothing(self, post):
+        self.assertIn("https://www.bioanthtree.org/detail/Bo_Robert_OKid/", self.run_command("--dry-run"))
+        post.assert_not_called()
+        self.assertFalse(socialMediaPosts.objects.exists())
+
+    @mock.patch("academicPhylogeny.bluesky.requests.post")
+    def test_posts_once(self, post):
+        post.return_value.json.return_value = {"accessJwt": "token", "did": "did:plc:x"}
+        self.assertIn("Posted about", self.run_command())
+        record = post.call_args.kwargs["json"]["record"]
+        self.assertEqual(record["embed"]["external"]["uri"], "https://www.bioanthtree.org/detail/Bo_Robert_OKid/")
+        self.assertTrue(socialMediaPosts.objects.get(PhD=self.kid).bluesky)
+        calls = post.call_count
+        self.assertIn("has been featured", self.run_command())
+        self.assertEqual(post.call_count, calls)
+
+    @mock.patch("academicPhylogeny.bluesky.requests.post", side_effect=requests.ConnectionError("down"))
+    def test_failure_is_not_recorded(self, post):
+        with self.assertRaises(CommandError):
+            self.run_command()
+        self.assertFalse(socialMediaPosts.objects.exists())
+
+    @override_settings(BLUESKY_APP_PASSWORD="")
+    def test_needs_settings(self):
+        with self.assertRaisesMessage(CommandError, "BLUESKY_APP_PASSWORD"):
+            self.run_command()

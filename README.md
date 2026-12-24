@@ -44,6 +44,7 @@ longer used. It clashed with Python 3's standard-library `secrets` module.
 | `DEFAULT_FROM_EMAIL`, `SERVER_EMAIL` | `do-not-reply@bioanthtree.org` |
 | `MAILCHIMP_API_KEY`, `MAILCHIMP_URL` | From the Mailchimp account |
 | `RECAPTCHA_SECRET` | Secret half of the reCAPTCHA key pair (the site key is in `usercontact_form.html`) |
+| `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` | Optional, for `post_to_bluesky`. Use an app password from Bluesky's settings, not the account password. |
 | `DJANGO_SECURE_SSL_REDIRECT` | Optional, default `True`. Redirects http to https. |
 | `DJANGO_SECURE_HSTS_SECONDS` | Optional, default `0`. Turn on once https is confirmed working. |
 
@@ -180,9 +181,18 @@ any `post2social` job (that command no longer exists). For example:
 ```cron
 0 7 * * *  cd /srv/bioanthtree-v4 && ../django-env/bin/python manage.py email_admin_daily
 0 8 * * 1  cd /srv/bioanthtree-v4 && ../django-env/bin/python manage.py email_blank_user_profiles
+0 15 * * 1,3,5  cd /srv/bioanthtree-v4 && ../django-env/bin/python manage.py post_to_bluesky
 ```
 
 Keep whatever schedule v3 used.
+
+`post_to_bluesky` is new. Each run features one person whose profile claim is
+approved, who hasn't opted out on their profile page, and who hasn't been
+featured on Bluesky before. Preview the next posts, without sending anything:
+
+```bash
+../django-env/bin/python manage.py post_to_bluesky --dry-run 5
+```
 
 ### 8. Check right after launch
 
@@ -235,4 +245,4 @@ data changed.
 
 - Logout is now a POST form (Django 5 requirement). See `templates/login-strip.html`.
 - The `post2social` command and the `tweepy` dependency have been removed. The
-  `socialMediaPosts` table is kept for history.
+  `socialMediaPosts` table keeps their history and now records Bluesky posts.

@@ -18,6 +18,7 @@
                             {% endif %}
                             {% if not user_profile %}
                             <p>Search for your name to claim an existing entry in the database.</p>
+                            <p>We sometimes feature claimed profiles, including the photo, on our Bluesky account. You can turn this off when you edit your profile.</p>
                             {{ form.media }}
                             <form action="/claim/" method="post" novalidate>
                                 {% csrf_token %}

@@ -44,6 +44,11 @@
                                             {{ form.research_blurb.label_tag }}
                                             {{ form.research_blurb }}
                                         </div>
+                                        <div class="col s12 section">
+                                            {{ form.feature_on_bluesky.errors }}
+                                            {{ form.feature_on_bluesky }}
+                                            <label for="{{ form.feature_on_bluesky.id_for_label }}">{{ form.feature_on_bluesky.label }}</label>
+                                        </div>
                                         <button type="submit" class="waves-effect waves-light btn-large center-align btn-100-percent"><i class="material-icons left">input</i>Update this page</button>
                                     </form>
                                 </div>

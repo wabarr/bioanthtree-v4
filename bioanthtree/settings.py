@@ -144,6 +144,8 @@ SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 MAILCHIMP_API_KEY = os.environ.get("MAILCHIMP_API_KEY", "")
 MAILCHIMP_URL = os.environ.get("MAILCHIMP_URL", "")
 RECAPTCHA_SECRET = os.environ.get("RECAPTCHA_SECRET", "")
+BLUESKY_HANDLE = os.environ.get("BLUESKY_HANDLE", "")
+BLUESKY_APP_PASSWORD = os.environ.get("BLUESKY_APP_PASSWORD", "")
 
 
 # Production hardening (only when DEBUG is off)
