@@ -24,27 +24,28 @@
 }
 
 </style>
-<svg width="1200" height="38000"></svg>
+<p id="tree-status" class="container">Loading the tree...</p>
+<svg width="1200" height="0"></svg>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js"
         integrity="sha384-LxfWGZyh6PaLjBRPf7NWiEYs9Mn0UQ6ZmqbLLZhxlOBBNWF2a2K0Pfc5efkrNnhQ" crossorigin="anonymous"></script>
 <script>
 
 var svg = d3.select("svg"),
     width = +svg.attr("width"),
-    height = +svg.attr("height"),
     g = svg.append("g").attr("transform", "translate(0,0)");
-
-var tree = d3.cluster()
-    .size([height, width - 160]);
 
 // d3 v5+ returns a Promise instead of taking a callback
 d3.json("/edges/").then(function(data) {
   var root = d3.stratify()
-            .id(function(d) { return d.student; })
+            .id(function(d) { return d.id; })
             .parentId(function(d) { return d.advisor; })
             (data);
 
-  tree(root);
+  // Room for every name: 38,000px for about 3,000 people
+  var height = Math.max(300, data.length * 12.5);
+  svg.attr("height", height);
+  d3.cluster().size([height, width - 160])(root);
+  d3.select("#tree-status").remove();
 
   var link = g.selectAll(".link")
       .data(root.descendants().slice(1))
@@ -75,16 +76,17 @@ d3.json("/edges/").then(function(data) {
       .attr("x", function(d) { return d.children ? -8 : 8; })
       .style("text-anchor", function(d) { return d.children ? "end" : "start"; })
       .style("fill",function(d) {
-          if(d.data.coadvisee === "yes") {return "#2196f3";} else {return "black";};
+          if(d.data.coadvisee) {return "#2196f3";} else {return "black";};
       })
-      .text(function(d) { return d.id.substring(d.id.lastIndexOf(".") + 1); })
+      .text(function(d) { return d.data.name; })
       .on("click", link2detail);
 }).catch(function(error) {
   console.error("Could not draw the tree:", error);
+  d3.select("#tree-status").text("Sorry, the tree could not be drawn. Please try again later.");
 });
 
   function getLinkColor(d){
-      if(d.parent.id === "none"){
+      if(d.parent.id === "root"){
 		return "transparent";
 	} else {
 		return "#1565c0";

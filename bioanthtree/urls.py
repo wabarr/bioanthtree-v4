@@ -9,11 +9,11 @@ from ajax_select import urls as ajax_select_urls
 from academicPhylogeny.sitemaps import PhDSitemap
 from academicPhylogeny.views import (
     AboutView, AddPhDView, AfterCreateUserprofileView, ClaimPhDView, ContactView, CookiePolicy,
-    CorrectionSearchView, EdgesView, FAQView, HomePageView, MissingData, PhD_EditView, PhD_numeric_detail_view,
+    CorrectionSearchView, FAQView, HomePageView, MissingData, PhD_EditView, PhD_numeric_detail_view,
     PhD_profile_EditView, PhDDetailView, PhDListView, PhDTemplateView,
     ProfilePicListView, SchoolAddView, SubmitPhDUpdateView, ThanksView, TreeView, TrendsView,
     UserCreatedView, UserCreateView, UserProfilePictureChangeView, UserProfilePictureUploadView,
-    ValidateView, checkValidateQueueView, getNetworkJSONView, phdcsv, randomPerson,
+    ValidateView, checkValidateQueueView, edges, getNetworkJSONView, phdcsv, randomPerson,
     similar_people,
 )
 
@@ -54,7 +54,7 @@ urlpatterns = [
     # path("signup/", MailingListOptInView.as_view()),
     path("sitemap.xml", sitemap, {"sitemaps": {"PhD": PhDSitemap}},
          name="django.contrib.sitemaps.views.sitemap"),
-    path("edges/", EdgesView.as_view()),
+    path("edges/", edges),
     path("upload_profile_pic/", UserProfilePictureUploadView.as_view()),
     path("change_profile_pic/", UserProfilePictureChangeView.as_view()),
     path("photos/", ProfilePicListView.as_view()),

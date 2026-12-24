@@ -501,14 +501,20 @@ class MailingListOptInView(FormView):
             return render(self.request, self.template_name, {'form': form})
         return super().form_valid(form)
 
-class EdgesView(TemplateView):
-
-    template_name = "edges.html"
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["PhDs"] = PhD.objects.filter(validated=True)
-        return context
+def edges(request):
+    # Data for the tree view. Each person gets one advisor, chosen at random from
+    # their co-advisors. Advisors still waiting for approval are left out, because
+    # one person with an unlisted advisor would stop the whole tree from drawing.
+    people = {pk: {"id": pk, "name": "%s %s" % (first, last), "advisor": "root", "coadvisee": False}
+              for pk, first, last in PhD.objects.filter(validated=True).values_list("pk", "firstName", "lastName")}
+    advisors = {}
+    for student, advisor in PhD.advisor.through.objects.values_list("from_phd_id", "to_phd_id"):
+        if student in people and advisor in people:
+            advisors.setdefault(student, []).append(advisor)
+    for student, options in advisors.items():
+        people[student]["advisor"] = random.choice(options)
+        people[student]["coadvisee"] = len(options) > 1
+    return JsonResponse([{"id": "root", "name": "", "advisor": None}, *people.values()], safe=False)
 
 class TreeView(TemplateView):
     template_name = "tree-skeleton.html"

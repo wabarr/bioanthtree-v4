@@ -181,6 +181,18 @@ class PublicPageTests(BaseTestCase):
         self.assertNotContains(response, "<script>alert(1)")
         self.assertContains(response, '<script id="network-nodes" type="application/json">')
 
+    def test_edges(self):
+        pending = PhD.objects.create(firstName="Not", lastName="Approved", school=self.school, validated=False,
+                                     submitter_email="x@y.edu", source_of_info="test")
+        self.root.advisor.add(pending)
+        with self.assertNumQueries(2):
+            rows = {row["id"]: row for row in self.client.get("/edges/").json()}
+        self.assertEqual(set(rows), {"root", self.root.pk, self.kid.pk})
+        # an advisor who isn't approved yet must not appear, or the tree can't be drawn
+        self.assertEqual(rows[self.root.pk]["advisor"], "root")
+        self.assertEqual(rows[self.kid.pk], {"id": self.kid.pk, "name": "Bo (Robert) O'Kid",
+                                             "advisor": self.root.pk, "coadvisee": False})
+
     def test_trends_chart_data(self):
         # Ada (1950) is before the 1960 cutoff; Harvard has fewer than 15 PhDs
         response = self.client.get("/trends/")
