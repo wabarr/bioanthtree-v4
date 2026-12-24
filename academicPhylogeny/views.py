@@ -7,7 +7,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
 from django.contrib.messages.views import SuccessMessageMixin
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db.models import Count
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
@@ -188,11 +188,31 @@ class UserCreatedView(TemplateView):
 
 
 
-class PhD_EditView(UpdateView):
+class OwnerOnlyPostMixin:
+    """Accept changes only from the person whose approved profile this is.
+
+    The templates explain to everyone else why they can't edit, but hiding the
+    form doesn't stop a request that is sent directly.
+    """
+
+    def get_profile(self):
+        raise NotImplementedError
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        profile = self.get_profile()
+        if profile is None or profile.user != request.user or not profile.moderator_approved:
+            raise PermissionDenied
+        return super().post(request, *args, **kwargs)
+
+class PhD_EditView(OwnerOnlyPostMixin, UpdateView):
     ## for authenticated users to edit their own entries
     model = PhD
     form_class = PhDEditForm
     template_name = "authenticated_user_PhD_edit.html"
+
+    def get_profile(self):
+        return UserProfile.objects.filter(associated_PhD=self.object).first()
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -433,10 +453,13 @@ def checkValidateQueueView(request):
     except IndexError:
         return render(request, 'empty_validation_queue.html',)
 
-class PhD_profile_EditView(UpdateView):
+class PhD_profile_EditView(OwnerOnlyPostMixin, UpdateView):
     template_name = "authenticated_user_PhD_profile_edit_form.html"
     model = UserProfile
     form_class = UserProfileEditForm
+
+    def get_profile(self):
+        return self.object
 
     def get_success_url(self):
         try:

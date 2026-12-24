@@ -254,6 +254,40 @@ class AuthTests(BaseTestCase):
         profile.refresh_from_db()
         self.assertEqual(profile.reputation_points, 20)
 
+    def test_only_the_owner_can_edit(self):
+        profile = UserProfile.objects.create(user=self.user, associated_PhD=self.kid, moderator_approved=True,
+                                             alert_email_sent=True)
+        User.objects.create_user("mallory", "mallory@uni.edu", "s3cret-Pass!")
+        edits = {
+            "/edit_profile/%d/" % profile.pk: {"current_position": "Changed"},
+            "/edit/%d/" % self.kid.pk: {
+                "firstName": "Changed", "lastName": "Name", "year": 1980, "school": self.school.pk,
+                "advisor": "|%d|" % self.root.pk, "specialization": [self.spec.pk]},
+        }
+
+        def assert_edits(status, changed):
+            for url, data in edits.items():
+                with self.subTest(url=url, status=status):
+                    self.assertEqual(self.client.get(url).status_code, 200)
+                    self.assertEqual(self.client.post(url, data).status_code, status)
+            profile.refresh_from_db()
+            self.kid.refresh_from_db()
+            self.assertEqual(profile.current_position == "Changed", changed)
+            self.assertEqual(self.kid.firstName == "Changed", changed)
+
+        assert_edits(403, False)  # not logged in
+        self.client.login(username="mallory", password="s3cret-Pass!")
+        assert_edits(403, False)  # someone else
+        self.client.login(username="alice", password="s3cret-Pass!")
+        UserProfile.objects.update(moderator_approved=False)
+        assert_edits(403, False)  # the claim isn't approved yet
+        UserProfile.objects.update(moderator_approved=True)
+        assert_edits(302, True)
+
+        # nobody has claimed this entry
+        response = self.client.post("/edit/%d/" % self.root.pk, edits["/edit/%d/" % self.kid.pk])
+        self.assertEqual(response.status_code, 403)
+
     def test_admin_pages(self):
         User.objects.create_superuser("admin", "admin@uni.edu", "admin-Pass-1")
         self.client.login(username="admin", password="admin-Pass-1")
