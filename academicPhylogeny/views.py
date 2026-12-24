@@ -256,11 +256,19 @@ class PhDListView(ListView):
     template_name = "PhD_search_results.html"
     model = PhD
 
+    # Only these may come from the URL. Passing any other lookup to filter()
+    # would let visitors probe private fields, such as submitter emails.
+    allowed_filters = ("year__gte", "year__lte", "school__pk", "specialization__pk")
+
     def get_queryset(self, **kwargs):
         filterArgs = {}
-        for key, value in self.request.GET.items():
+        for key in self.allowed_filters:
+            value = self.request.GET.get(key)
             if value:
-                filterArgs[key] = value
+                try:
+                    filterArgs[key] = int(value)
+                except ValueError:
+                    return PhD.objects.none()
         return PhD.objects.filter(**filterArgs).order_by("-year")
 
 def PhD_numeric_detail_view(request, pk):

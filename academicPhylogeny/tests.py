@@ -85,9 +85,24 @@ class PublicPageTests(BaseTestCase):
         self.assertRedirects(response, "/detail/Ada_Root", fetch_redirect_response=False)
 
     def test_people_ajax_filter(self):
-        response = self.client.get("/people_ajax/", {"school__id": self.school.pk, "lastName": ""})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.context["object_list"]), {self.root, self.kid})
+        def results(**params):
+            response = self.client.get("/people_ajax/", params)
+            self.assertEqual(response.status_code, 200)
+            return set(response.context["object_list"])
+
+        self.assertEqual(results(school__pk=self.school.pk, year__gte=""), {self.root, self.kid})
+        self.assertEqual(results(school__pk=self.school.pk + 1), set())
+        self.assertEqual(results(year__gte=1960, year__lte=1990), {self.kid})
+        self.assertEqual(results(specialization__pk=self.spec.pk), {self.kid})
+        self.assertEqual(results(year__gte="abc"), set())
+
+    def test_people_ajax_ignores_private_fields(self):
+        everyone = {self.root, self.kid}
+        for key in ["submitter_email__startswith", "submitter_user__password__startswith", "bogus"]:
+            with self.subTest(key=key):
+                response = self.client.get("/people_ajax/", {key: "zzzz"})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(set(response.context["object_list"]), everyone)
 
     def test_network_json_view(self):
         data = json.loads(self.client.get("/get_network_JSON/%d/" % self.kid.pk).content)
