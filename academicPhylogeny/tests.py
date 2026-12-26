@@ -376,7 +376,8 @@ class BlueskyTests(BaseTestCase):
 
     @mock.patch("academicPhylogeny.bluesky.requests.post")
     def test_dry_run_sends_nothing(self, post):
-        self.assertIn("https://www.bioanthtree.org/detail/Bo_Robert_OKid/", self.run_command("--dry-run"))
+        self.assertIn("https://www.bioanthtree.org/detail/Bo_Robert_OKid/"
+                      "?utm_source=bluesky&utm_medium=social&utm_campaign=featured_profile", self.run_command("--dry-run"))
         post.assert_not_called()
         self.assertFalse(socialMediaPosts.objects.exists())
 
@@ -385,7 +386,8 @@ class BlueskyTests(BaseTestCase):
         post.return_value.json.return_value = {"accessJwt": "token", "did": "did:plc:x"}
         self.assertIn("Posted about", self.run_command())
         record = post.call_args.kwargs["json"]["record"]
-        self.assertEqual(record["embed"]["external"]["uri"], "https://www.bioanthtree.org/detail/Bo_Robert_OKid/")
+        self.assertEqual(record["embed"]["external"]["uri"], "https://www.bioanthtree.org/detail/Bo_Robert_OKid/"
+                      "?utm_source=bluesky&utm_medium=social&utm_campaign=featured_profile")
         self.assertTrue(socialMediaPosts.objects.get(PhD=self.kid).bluesky)
         calls = post.call_count
         self.assertIn("has been featured", self.run_command())

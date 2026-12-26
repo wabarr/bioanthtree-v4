@@ -11,6 +11,8 @@ from PIL import Image, ImageOps
 from .models import PhD, socialMediaPosts
 
 SITE = "https://www.bioanthtree.org"
+# Lets Simple Analytics count the visits that come from these posts
+UTM = "?utm_source=bluesky&utm_medium=social&utm_campaign=featured_profile"
 API = "https://bsky.social/xrpc/"
 MAX_POST_LENGTH = 300
 MAX_IMAGE_BYTES = 1_000_000
@@ -62,7 +64,7 @@ def write_post(person):
 
 
 def profile_url(person):
-    return SITE + person.get_absolute_url()
+    return SITE + person.get_absolute_url() + UTM
 
 
 def preview_image(person):
