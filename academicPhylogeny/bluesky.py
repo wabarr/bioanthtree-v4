@@ -17,13 +17,15 @@ MAX_IMAGE_BYTES = 1_000_000
 
 
 def people_to_feature():
-    """People with an approved claim who haven't opted out or been posted before.
+    """People with an approved claim who haven't opted out, been blocked by an
+    admin or been posted before.
 
     Those with a profile photo come first, then the longest-standing profiles.
     """
     already_posted = socialMediaPosts.objects.filter(bluesky=True).values("PhD")
     return (PhD.objects
-            .filter(validated=True, userprofile__moderator_approved=True, userprofile__feature_on_bluesky=True)
+            .filter(validated=True, never_post_to_bluesky=False,
+                    userprofile__moderator_approved=True, userprofile__feature_on_bluesky=True)
             .exclude(pk__in=already_posted)
             .select_related("school", "userprofile__userprofilepicture")
             .annotate(no_photo=Q(userprofile__userprofilepicture__isnull=True))
@@ -42,9 +44,11 @@ def write_post(person):
     if person.year:
         text += " in %d" % person.year
 
-    advisors = [full_name(advisor) for advisor in person.advisor.filter(validated=True)]
+    advisors = person.advisor.filter(validated=True)
+    if any(advisor.never_post_to_bluesky for advisor in advisors):
+        advisors = []  # naming only the others would be inaccurate
     students = PhD.objects.filter(advisor=person, validated=True).count()
-    advised_by = ", advised by " + get_text_list(advisors, "and") if advisors else ""
+    advised_by = ", advised by " + get_text_list([full_name(a) for a in advisors], "and") if advisors else ""
     trained = ""
     if students:
         trained = " %s has advised %d PhD%s in our database." % (

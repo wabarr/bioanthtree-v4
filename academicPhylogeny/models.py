@@ -59,6 +59,9 @@ class PhD(models.Model):
                                        verbose_name="Submitter username")
     submitter_emailed_after_approval = models.BooleanField(default=False)
     source_of_info = models.CharField(max_length=300, verbose_name="What's the source of this info?")
+    never_post_to_bluesky = models.BooleanField(
+        default=False, verbose_name="Never post to Bluesky",
+        help_text="Never feature this person, or name them as an advisor in anyone else's post. Only admins see this.")
 
     def __str__(self):
         return self.firstName + " " + self.lastName

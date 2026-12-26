@@ -188,7 +188,9 @@ Keep whatever schedule v3 used.
 
 `post_to_bluesky` is new. Each run features one person whose profile claim is
 approved, who hasn't opted out on their profile page, and who hasn't been
-featured on Bluesky before. Preview the next posts, without sending anything:
+featured on Bluesky before. To block someone completely, tick "Never post to
+Bluesky" on their entry in the admin: they are never featured, and never named
+as the advisor in someone else's post. Preview the next posts, without sending anything:
 
 ```bash
 ../django-env/bin/python manage.py post_to_bluesky --dry-run 5

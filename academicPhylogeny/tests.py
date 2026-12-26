@@ -319,6 +319,43 @@ class BlueskyTests(BaseTestCase):
                 self.assertEqual(list(people_to_feature()), [])
                 UserProfile.objects.update(**{field: True})
 
+    def test_blocked_people_are_never_featured(self):
+        PhD.objects.filter(pk=self.kid.pk).update(never_post_to_bluesky=True)
+        self.assertEqual(list(people_to_feature()), [])
+
+    def test_blocked_advisors_are_never_named(self):
+        other = PhD.objects.create(firstName="Cy", lastName="Other", school=self.school, validated=True,
+                                   submitter_emailed_after_approval=True, submitter_email="a@b.edu",
+                                   source_of_info="test")
+        self.kid.advisor.add(other)
+        self.assertIn("Ada Root", write_post(self.kid))
+        PhD.objects.filter(pk=self.root.pk).update(never_post_to_bluesky=True)
+        self.assertEqual(list(people_to_feature()), [self.kid])
+        self.assertEqual(write_post(self.kid), "Bo (Robert) O'Kid completed a PhD at Harvard in 1980.")
+
+    def test_only_admins_can_see_or_change_the_block(self):
+        PhD.objects.filter(pk=self.kid.pk).update(never_post_to_bluesky=True)
+        self.client.force_login(self.profile.user)
+        edit, detail = "/edit/%d/" % self.kid.pk, "/detail/Bo_Robert_OKid/"
+        for url in [edit, detail, "/suggest_change/%d/" % self.kid.pk]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("bluesky", response.content.decode().lower())
+        response = self.client.post(edit, {
+            "firstName": "Bo", "lastName": "Kid", "year": 1980, "school": self.school.pk,
+            "advisor": "|%d|" % self.root.pk, "specialization": [self.spec.pk], "never_post_to_bluesky": ""})
+        self.assertEqual(response.status_code, 302)
+        self.kid.refresh_from_db()
+        self.assertTrue(self.kid.never_post_to_bluesky)
+
+        self.client.force_login(User.objects.create_superuser("boss", "boss@uni.edu", "x"))
+        self.assertContains(self.client.get("/admin/academicPhylogeny/phd/%d/change/" % self.kid.pk),
+                            "Never post to Bluesky")
+        listing = "/admin/academicPhylogeny/phd/?never_post_to_bluesky__exact="
+        self.assertContains(self.client.get(listing + "1"), "Bo Kid")
+        self.assertNotContains(self.client.get(listing + "0"), "Bo Kid")
+
     def test_old_twitter_posts_do_not_count(self):
         socialMediaPosts.objects.create(PhD=self.kid, facebook=False, twitter=True)
         self.assertEqual(list(people_to_feature()), [self.kid])

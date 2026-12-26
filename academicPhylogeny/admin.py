@@ -36,7 +36,7 @@ class UserContactAdmin(admin.ModelAdmin):
 
 class PhDAdmin(AjaxSelectAdminMixin, admin.ModelAdmin):
     search_fields = ["lastName","firstName","id"]
-    list_filter = ["school", "validated"]
+    list_filter = ["never_post_to_bluesky", "validated", "school"]
     list_editable = ["validated"]
     list_display = ["id",'__str__',"year", "school", "validated","submitter_email","source_of_info"]
     form = make_ajax_form(PhD, {
