@@ -207,6 +207,16 @@ These depend on real keys and could not be tested locally:
 - **Pages:** log in and out, search, open a detail page, and add a school from
   the "Add missing school" popup (this checks CSRF over https).
 
+### Reading the logs
+
+Errors, with full tracebacks, go to the systemd journal whether or not
+`DJANGO_DEBUG` is on, so there is no need to turn debug on in production:
+
+```bash
+sudo journalctl -u bioanthtree -f
+sudo journalctl -u bioanthtree --since today | grep -A 30 Traceback
+```
+
 ### Updating later
 
 ```bash

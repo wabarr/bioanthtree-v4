@@ -148,6 +148,23 @@ BLUESKY_HANDLE = os.environ.get("BLUESKY_HANDLE", "")
 BLUESKY_APP_PASSWORD = os.environ.get("BLUESKY_APP_PASSWORD", "")
 
 
+# Logging
+
+# Send errors, with tracebacks, to stderr, which systemd keeps in the journal.
+# Django's default does this only when DEBUG is on, and otherwise emails ADMINS.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {
+        # ERROR leaves out the warning Django logs for every 404
+        "django": {"handlers": ["console"], "level": "INFO" if DEBUG else "ERROR", "propagate": False},
+    },
+}
+
+
 # Production hardening (only when DEBUG is off)
 
 if not DEBUG:
