@@ -194,7 +194,76 @@ featured on Bluesky before. Preview the next posts, without sending anything:
 ../django-env/bin/python manage.py post_to_bluesky --dry-run 5
 ```
 
-### 8. Check right after launch
+### 8. Launch day
+
+These steps assume v4 is already installed and tested on the new server, and v3
+is still live on the old one. `NEW_IP` is the new server's address.
+
+**Beforehand**
+
+- Lower the DNS TTL for `bioanthtree.org` and `www` to 300 seconds, at least a
+  day ahead, so the switch reaches people quickly.
+- Check that `.env` on the new server has `DJANGO_DEBUG=False`.
+- Check that `.env` has no `DJANGO_EMAIL_BACKEND` line. `.env.example` sets it to
+  the console backend, which prints emails instead of sending them.
+- Check that the server can send email:
+  `../django-env/bin/python manage.py sendtestemail YOUR_ADDRESS`. It should
+  print nothing, and the email should arrive. If it times out, the host may be
+  blocking the mail port.
+
+To open the new server under its real name before DNS changes, add this line to
+`/etc/hosts` on your own computer:
+
+```
+NEW_IP www.bioanthtree.org bioanthtree.org
+```
+
+**The switch**
+
+1. On the old server, put up the maintenance page, then stop v3 and its cron
+   jobs so nothing changes after you copy the data.
+2. On the new server, stop v4: `sudo systemctl stop bioanthtree`
+3. Copy `physAnthDB.sqlite3` and `media/` from the old server again, replacing
+   any test data. Check that the app's user can still write to them.
+4. Back up the copied database before migrating, because `0024` can't be
+   reversed:
+
+   ```bash
+   cp /path/to/physAnthDB.sqlite3 ~/physAnthDB-v3-final.sqlite3
+   ```
+
+5. Migrate. This is a fresh v3 database, so it needs `--fake-initial` even if
+   you already ran it on a test copy:
+
+   ```bash
+   ../django-env/bin/python manage.py migrate --fake-initial
+   ```
+
+6. Start v4 with `sudo systemctl start bioanthtree`, and check it in a browser
+   using the `/etc/hosts` line.
+7. Point the DNS records for `bioanthtree.org` and `www` at the new server.
+   Update or remove any `AAAA` (IPv6) records too.
+8. Remove the `/etc/hosts` line and check the site again, ideally also from a
+   phone on mobile data.
+
+**If the migration fails,** restore the backup from step 4 and don't use
+`--fake`, which marks migrations as done without running them.
+
+**To go back to v3,** point DNS at the old server and start v3 again. Anything
+people added to v4 in the meantime won't be in v3.
+
+**In the days after**
+
+- If the https certificate was copied from the old server, issue a new one on
+  the new server, then check renewal with `sudo certbot renew --dry-run`.
+- Turn on the cron jobs. Tell people with claimed profiles about the Bluesky
+  posts before turning on `post_to_bluesky`.
+- Set up regular backups of the database and `media/`, stored somewhere other
+  than the server.
+- Once v4 has run without problems for a week or so, save the old server's
+  final database, `media/` and logs, then destroy it.
+
+### 9. Check right after launch
 
 These depend on real keys and could not be tested locally:
 
