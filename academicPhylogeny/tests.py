@@ -333,6 +333,32 @@ class BlueskyTests(BaseTestCase):
         self.assertEqual(list(people_to_feature()), [self.kid])
         self.assertEqual(write_post(self.kid), "Bo (Robert) O'Kid completed a PhD at Harvard in 1980.")
 
+    def add_students(self, count):
+        for i in range(count):
+            student = PhD.objects.create(
+                firstName="Student", lastName="Number%d" % i, year=1990 + i, school=self.school, validated=True,
+                submitter_emailed_after_approval=True, submitter_email="a@b.edu", source_of_info="test")
+            student.advisor.add(self.root)
+
+    def test_names_as_many_students_as_fit(self):
+        self.add_students(1)
+        self.assertTrue(write_post(self.root).endswith(
+            " Root has advised 2 PhDs in our database: Bo (Robert) O'Kid and Student Number0."))
+        PhD.objects.filter(lastName="Number0").delete()
+        self.add_students(30)
+        text = write_post(self.root)
+        self.assertIn("advised 31 PhDs in our database, including Bo (Robert) O'Kid, Student Number0, ", text)
+        self.assertRegex(text, r" and Student Number\d+\.$")  # ends on a whole name
+        self.assertLessEqual(len(text), MAX_POST_LENGTH)
+        self.assertGreater(len(text), MAX_POST_LENGTH - 25)
+
+    def test_blocked_students_are_never_named(self):
+        PhD.objects.filter(pk=self.kid.pk).update(never_post_to_bluesky=True)
+        self.assertTrue(write_post(self.root).endswith(" Root has advised 1 PhD in our database."))
+        self.add_students(1)
+        self.assertTrue(write_post(self.root).endswith(
+            " Root has advised 2 PhDs in our database, including Student Number0."))
+
     def test_only_admins_can_see_or_change_the_block(self):
         PhD.objects.filter(pk=self.kid.pk).update(never_post_to_bluesky=True)
         self.client.force_login(self.profile.user)
@@ -363,7 +389,7 @@ class BlueskyTests(BaseTestCase):
     def test_post_text(self):
         self.assertEqual(write_post(self.kid), "Bo (Robert) O'Kid completed a PhD at Harvard in 1980, advised by Ada Root.")
         self.assertEqual(write_post(self.root), "Ada Root completed a PhD at Harvard in 1950. "
-                                                "Root has advised 1 PhD in our database.")
+                                                "Root has advised 1 PhD in our database: Bo (Robert) O'Kid.")
         self.school.name = "H" * 100
         self.school.save()
         for i in range(4):

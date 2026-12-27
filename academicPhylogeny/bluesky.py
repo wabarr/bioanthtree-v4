@@ -4,7 +4,7 @@ import io
 from datetime import datetime, timezone
 
 import requests
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils.text import get_text_list
 from PIL import Image, ImageOps
 
@@ -49,18 +49,29 @@ def write_post(person):
     advisors = person.advisor.filter(validated=True)
     if any(advisor.never_post_to_bluesky for advisor in advisors):
         advisors = []  # naming only the others would be inaccurate
-    students = PhD.objects.filter(advisor=person, validated=True).count()
     advised_by = ", advised by " + get_text_list([full_name(a) for a in advisors], "and") if advisors else ""
-    trained = ""
-    if students:
-        trained = " %s has advised %d PhD%s in our database." % (
-            person.lastName.strip(), students, "" if students == 1 else "s")
 
     # Drop details, least important first, if the post would be too long
-    for post in (text + advised_by + "." + trained, text + advised_by + ".", text + "."):
+    versions = [text + advised_by + "." + students for students in describe_students(person)]
+    for post in versions + [text + advised_by + ".", text + "."]:
         if len(post) <= MAX_POST_LENGTH:
             return post
     return post[:MAX_POST_LENGTH - 3] + "..."
+
+
+def describe_students(person):
+    """Sentences about a person's students, from naming them all to naming none."""
+    students = PhD.objects.filter(advisor=person, validated=True).order_by(F("year").asc(nulls_last=True), "lastName")
+    if not students:
+        return []
+    names = [full_name(student) for student in students if not student.never_post_to_bluesky]
+    count = " %s has advised %d PhD%s in our database" % (
+        person.lastName.strip(), len(students), "" if len(students) == 1 else "s")
+    sentences = []
+    for n in range(len(names), 0, -1):
+        joiner = ": " if n == len(students) else ", including "
+        sentences.append(count + joiner + get_text_list(names[:n], "and") + ".")
+    return sentences + [count + "."]
 
 
 def profile_url(person):
