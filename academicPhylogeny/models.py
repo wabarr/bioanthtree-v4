@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from datetime import datetime
 
@@ -8,6 +9,8 @@ from django.contrib.auth.models import User
 from django.core.mail import EmailMessage, send_mail
 from django.db import models
 from django.urls import reverse
+
+logger = logging.getLogger(__name__)
 
 
 class frequently_asked_question(models.Model):
@@ -226,19 +229,22 @@ class PhDupdate(models.Model):
             except (AttributeError, UserProfile.DoesNotExist):
                 # no submitter_user, or the user has no profile
                 pass
-        if self.moderator_approved:
+        # email the submitter only when this save is the one that approves it
+        already_approved = self.pk and PhDupdate.objects.filter(pk=self.pk, moderator_approved=True).exists()
+        super().save(*args, **kwargs)
+        if self.moderator_approved and not already_approved:
+            theEmail = EmailMessage(
+                subject="Your suggested update to bioanthtree.org has been approved!",
+                body="Hi there,\n\nThis is just a quick note to let you know your suggested update has been approved. You can see the updated entry at this link - https://www.bioanthtree.org/detail/%s/\n\nThanks for contributing,\n\nThe team at bioanthtree.org" % (self.PhD.URL_for_detail,),
+                from_email="admin@bioanthtree.org",
+                to=[self.submitter_email],
+                reply_to=["bioanthtree@gmail.com"],
+            )
             try:
-                theEmail = EmailMessage(
-                    subject="Your suggested update to bioanthtree.org has been approved!",
-                    body="Hi there,\n\nThis is just a quick note to let you know your suggested update has been approved. You can see the updated entry at this link - https://www.bioanthtree.org/detail/%s/\n\nThanks for contributing,\n\nThe team at bioanthtree.org" % (self.PhD.URL_for_detail,),
-                    from_email="admin@bioanthtree.org",
-                    to=[self.submitter_email],
-                    reply_to=["bioanthtree@gmail.com"],
-                )
                 theEmail.send()
             except Exception:
-                pass
-        super().save(*args, **kwargs)
+                # the approval still counts, so log the problem and carry on
+                logger.exception("Could not email the submitter of suggested update %s", self.pk)
 
 
 class userContact(models.Model):

@@ -254,6 +254,37 @@ class AuthTests(BaseTestCase):
         profile.refresh_from_db()
         self.assertEqual(profile.reputation_points, 20)
 
+    def suggest_update(self):
+        fixture = json.dumps({"id": self.kid.pk, "firstName": "Bo", "lastName": "Kid", "year": 1981})
+        return PhDupdate.objects.create(PhD=self.kid, suggested_update_fixture=fixture,
+                                        submitter_email="sam@uni.edu", source_of_info="me")
+
+    def test_approved_correction_emails_the_submitter_once(self):
+        update = self.suggest_update()
+        self.assertEqual(mail.outbox, [])
+        User.objects.create_superuser("boss", "boss@uni.edu", "x")
+        self.client.force_login(User.objects.get(username="boss"))
+        response = self.client.post("/validate/%d/" % update.pk, {
+            "firstName": "Bo", "lastName": "Kid", "year": 1981, "school": self.school.pk,
+            "advisor": [self.root.pk], "specialization": [self.spec.pk]})
+        self.assertRedirects(response, "/validate/", fetch_redirect_response=False)
+        self.assertEqual([m.to for m in mail.outbox], [["sam@uni.edu"]])
+        self.assertIn("/detail/Bo_Kid/", mail.outbox[0].body)
+        update.refresh_from_db()
+        self.assertTrue(update.moderator_approved)
+        update.save()  # such as a later edit in the admin
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_failed_correction_email_is_logged(self):
+        update = self.suggest_update()
+        update.moderator_approved = True
+        with mock.patch("academicPhylogeny.models.EmailMessage.send", side_effect=OSError("mail server down")):
+            with self.assertLogs("academicPhylogeny.models", "ERROR") as logs:
+                update.save()
+        self.assertIn("mail server down", logs.output[0])
+        update.refresh_from_db()
+        self.assertTrue(update.moderator_approved)
+
     def test_only_the_owner_can_edit(self):
         profile = UserProfile.objects.create(user=self.user, associated_PhD=self.kid, moderator_approved=True,
                                              alert_email_sent=True)
