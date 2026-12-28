@@ -35,6 +35,9 @@
 
 {% block javascript_doc_ready %}
     <script>
+        // Without this, Materialize shows the first option as if it were chosen.
+        // Both forms use the same ids, so find the dropdowns by type instead.
+        $("select[multiple]").prepend($('<option value="" disabled>').text("None chosen"));
         $("select").material_select();
     </script>
 {% endblock %}
