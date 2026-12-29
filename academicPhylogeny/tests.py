@@ -566,6 +566,22 @@ class ChangeEmailTests(BaseTestCase):
         self.assertEqual(len(logs.records), 2)
         self.assertEmail("alice@gmail.com")
 
+    def test_mailchimp_refusals_are_logged(self):
+        for status, body, expected in [(404, "", "WARNING.*isn't on the mailing list"),
+                                       (400, "Member Exists", "ERROR.*400 Member Exists")]:
+            with self.subTest(status=status):
+                User.objects.filter(pk=self.user.pk).update(email="Alice@uni.edu")
+                response = requests.Response()
+                response.status_code, response._content = status, body.encode()
+                self.patch.return_value = response
+                self.ask()
+                self.client.get(self.link())
+                with self.assertLogs("academicPhylogeny.change_email", "WARNING") as logs:
+                    self.client.post("/change_email/confirm/")
+                self.assertEqual(len(logs.output), 1)
+                self.assertRegex(logs.output[0], expected)
+                self.assertEmail("alice@gmail.com")
+
     def test_unsent_link_is_reported(self):
         with mock.patch("academicPhylogeny.change_email.EmailMessage.send", side_effect=OSError("mail down")):
             with self.assertLogs("academicPhylogeny", "ERROR"):

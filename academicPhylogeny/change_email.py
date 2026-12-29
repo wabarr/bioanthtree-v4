@@ -60,7 +60,7 @@ def change_email(user, new_email):
     user.save(update_fields=["email"])
     # The change is made, so log any problem with these and carry on
     try:
-        update_mailchimp(old_email, new_email)
+        update_mailchimp(user, old_email, new_email)
     except requests.RequestException:
         logger.exception("Could not update the Mailchimp address of user %s", user.pk)
     try:
@@ -69,7 +69,7 @@ def change_email(user, new_email):
         logger.exception("Could not tell user %s's old address about the change", user.pk)
 
 
-def update_mailchimp(old_email, new_email):
+def update_mailchimp(user, old_email, new_email):
     if not settings.MAILCHIMP_URL or not old_email:
         return
     # Mailchimp identifies a list member by the MD5 of their lowercase address
@@ -77,8 +77,13 @@ def update_mailchimp(old_email, new_email):
     response = requests.patch("%s/%s" % (settings.MAILCHIMP_URL.rstrip("/"), member),
                               auth=("physphylo", settings.MAILCHIMP_API_KEY),
                               json={"email_address": new_email}, timeout=10)
-    if response.status_code != 404:  # 404: not on the mailing list
-        response.raise_for_status()
+    if response.status_code == 404:
+        logger.warning("Could not update the Mailchimp address of user %s: "
+                       "their old address isn't on the mailing list", user.pk)
+    elif not response.ok:
+        # the body says why, such as the new address already being on the list
+        logger.error("Could not update the Mailchimp address of user %s: %s %s",
+                     user.pk, response.status_code, response.text[:1000])
 
 
 def notify_old_address(user, old_email):
