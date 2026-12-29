@@ -8,6 +8,7 @@
                 {% if request.user.userprofile.associated_PhD %}
                     <a href="/detail/{{ request.user.userprofile.associated_PhD.id }}" style="padding-right:5px;">Your page</a>
                 {% endif %}
+                <a href="{% url 'change_email' %}" style="padding-right:5px;">Change email</a>
                 {# LogoutView only accepts POST since Django 5.0 #}
                 <form method="post" action="{% url 'logout' %}" style="display:inline;">
                     {% csrf_token %}

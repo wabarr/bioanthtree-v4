@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import json
 from unittest import mock
@@ -460,3 +461,112 @@ class BlueskyTests(BaseTestCase):
     def test_needs_settings(self):
         with self.assertRaisesMessage(CommandError, "BLUESKY_APP_PASSWORD"):
             self.run_command()
+
+
+@override_settings(MAILCHIMP_URL="https://mailchimp.test/lists/1/members", MAILCHIMP_API_KEY="k")
+class ChangeEmailTests(BaseTestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("alice", "Alice@uni.edu", "s3cret-Pass!")
+        self.client.force_login(self.user)
+        patcher = mock.patch("academicPhylogeny.change_email.requests.patch")
+        self.patch = patcher.start()
+        self.patch.return_value.status_code = 200
+        self.addCleanup(patcher.stop)
+
+    def ask(self, email="alice@gmail.com", password="s3cret-Pass!"):
+        return self.client.post("/change_email/", {"new_email": email, "password": password})
+
+    def link(self):
+        body = mail.outbox[-1].body
+        return next(line for line in body.splitlines() if "/change_email/" in line).replace("http://testserver", "")
+
+    def assertEmail(self, email):
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, email)
+
+    def test_full_flow(self):
+        self.assertContains(self.client.get("/"), "/change_email/")
+        self.assertContains(self.client.post("/change_email/", {
+            "new_email": "alice@gmail.com", "password": "s3cret-Pass!"}, follow=True), "Almost done!", count=1)
+        self.assertEqual([m.to for m in mail.outbox], [["alice@gmail.com"]])
+        link = self.link()
+        response = self.client.get(link, follow=True)
+        self.assertEqual(response.redirect_chain[-1][0], "/change_email/confirm/")
+        self.assertContains(response, "alice@gmail.com")
+        self.assertEmail("Alice@uni.edu")  # opening the link isn't enough
+        self.patch.assert_not_called()
+
+        self.assertContains(self.client.post("/change_email/confirm/", follow=True), "has been changed")
+        self.assertEmail("alice@gmail.com")
+        self.assertEqual(mail.outbox[-1].to, ["Alice@uni.edu"])
+        self.assertNotIn("alice@gmail.com", mail.outbox[-1].body)
+        self.assertEqual(self.patch.call_args.args[0], "https://mailchimp.test/lists/1/members/"
+                         + hashlib.md5(b"alice@uni.edu").hexdigest())
+        self.assertEqual(self.patch.call_args.kwargs["json"], {"email_address": "alice@gmail.com"})
+
+        self.assertContains(self.client.get(link, follow=True), "already used")
+
+    def test_requires_login(self):
+        self.client.logout()
+        for url in ["/change_email/", "/change_email/confirm/"]:
+            self.assertRedirects(self.client.get(url), "/login/?next=" + url)
+
+    def test_link_survives_logging_in(self):
+        self.ask()
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.link(), follow=True), "/login/?next=/change_email/confirm/")
+        response = self.client.post("/login/", {"username": "alice", "password": "s3cret-Pass!",
+                                                "next": "/change_email/confirm/"}, follow=True)
+        self.assertContains(response, "alice@gmail.com")
+
+    def test_bad_requests_send_nothing(self):
+        User.objects.create_user("bob", "bob@uni.edu", "x")
+        self.assertContains(self.ask(password="wrong"), "password isn&#x27;t right")
+        self.assertContains(self.ask(email="BOB@uni.edu"), "already associated")
+        self.assertContains(self.ask(email="Alice@uni.edu"), "already your email")
+        self.assertContains(self.ask(email="nonsense"), "valid email")
+        self.assertEqual(mail.outbox, [])
+
+    def confirm_fails(self, link, text):
+        self.assertContains(self.client.get(link, follow=True), text)
+        self.client.post("/change_email/confirm/")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "Alice@uni.edu")
+
+    def test_unusable_links(self):
+        self.ask()
+        link = self.link()
+        self.confirm_fails("/change_email/made-up/", "has expired")
+        with mock.patch("academicPhylogeny.change_email.LINK_LIFETIME", -1):
+            self.confirm_fails(link, "has expired")
+        bob = User.objects.create_user("bob", "bob@uni.edu", "x")
+        self.client.force_login(bob)
+        self.confirm_fails(link, "another account")
+        bob.refresh_from_db()
+        self.assertEqual(bob.email, "bob@uni.edu")
+        bob.email = "alice@gmail.com"  # taken since the link was sent
+        bob.save()
+        self.client.force_login(self.user)
+        self.confirm_fails(link, "already associated")
+
+    def test_changing_the_password_cancels_the_link(self):
+        self.ask()
+        self.user.set_password("another-Pass!")
+        self.user.save()
+        self.client.force_login(self.user)
+        self.confirm_fails(self.link(), "has expired")
+
+    def test_outside_failures_are_logged_and_do_not_block(self):
+        self.ask()
+        self.client.get(self.link())
+        self.patch.side_effect = requests.ConnectionError("mailchimp down")
+        with mock.patch("academicPhylogeny.change_email.EmailMessage.send", side_effect=OSError("mail down")):
+            with self.assertLogs("academicPhylogeny.change_email", "ERROR") as logs:
+                self.client.post("/change_email/confirm/")
+        self.assertEqual(len(logs.records), 2)
+        self.assertEmail("alice@gmail.com")
+
+    def test_unsent_link_is_reported(self):
+        with mock.patch("academicPhylogeny.change_email.EmailMessage.send", side_effect=OSError("mail down")):
+            with self.assertLogs("academicPhylogeny", "ERROR"):
+                self.assertContains(self.ask(), "couldn&#x27;t send")

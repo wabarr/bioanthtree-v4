@@ -6,6 +6,7 @@ from django.forms import ModelForm, CharField, EmailField, Form, ModelChoiceFiel
 from django.forms.widgets import PasswordInput
 from ajax_select.fields import AutoCompleteSelectField, AutoCompleteSelectMultipleField
 from django.conf import settings
+from .change_email import email_taken
 from .models import PhD, PhDupdate, User, UserProfile, UserProfilePicture, school, specialization, userContact
 import re
 import requests
@@ -141,6 +142,31 @@ class UserCreateForm(ModelForm):
 
 
 
+
+
+class ChangeEmailForm(Form):
+    # any address is fine here: unlike at signup, the person already has an account
+    new_email = EmailField(max_length=254, label="New email address")
+    password = CharField(widget=PasswordInput(attrs={"autocomplete": "current-password"}), label="Your current password",
+                         strip=False)
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_new_email(self):
+        email = self.cleaned_data["new_email"]
+        if email == self.user.email:
+            raise ValidationError("This is already your email address.")
+        if email_taken(email, self.user):
+            raise ValidationError("This email address is already associated with a user account.")
+        return email
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if not self.user.check_password(password):
+            raise ValidationError("That password isn't right.")
+        return password
 
 
 class UserProfilePictureForm(ModelForm):

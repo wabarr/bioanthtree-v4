@@ -1,0 +1,26 @@
+{% extends "default.html" %}
+
+{# shown inside the card instead #}
+{% block messages-strip %}{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="row">
+            <div class="card col s12 m6">
+                <div class="card-content">
+                    <span class="card-title">Change your email address</span>
+                    {% if request.user.email %}<p>Your current address is <b>{{ request.user.email }}</b>.</p>{% endif %}
+                    <p>We will send a link to the new address. Nothing changes until you open it and confirm.</p>
+                    <br>
+                    {% for message in messages %}
+                        <div class="card-panel white-text {% if message.level_tag == 'error' %}red darken-2{% else %}teal{% endif %}" role="alert">{{ message }}</div>
+                    {% endfor %}
+                    <form method="post">{% csrf_token %}
+                        {{ form.as_p }}
+                        <button class="waves-effect waves-light btn-large" type="submit">Send link</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
