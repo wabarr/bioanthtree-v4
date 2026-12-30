@@ -65,7 +65,8 @@
   </script>
   {% block javascript_doc_ready %}{% endblock %}
   <!-- 100% privacy-first analytics -->
-    <script async src="https://scripts.simpleanalyticscdn.com/latest.js"></script>
+    <!-- a quiz game loads /quiz/play/ about 20 times, so those views aren't counted -->
+    <script async data-ignore-pages="/quiz/play/" src="https://scripts.simpleanalyticscdn.com/latest.js"></script>
     <!-- counts clicks on links to other sites, such as Ko-fi -->
     <script async data-collect="outbound" src="https://scripts.simpleanalyticscdn.com/auto-events.js"></script>
   </body>

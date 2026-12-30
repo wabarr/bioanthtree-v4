@@ -1084,5 +1084,11 @@ class QuizPlayTests(QuizDataMixin, TestCase):
         self.client.post(url, {"action": "show_entries", "_selected_action": [entry.pk]})
         self.assertEqual([e.name for e in QuizRound.leaderboard()], ["Rude"])
 
+    def test_analytics_ignores_the_question_page(self):
+        self.start()
+        response = self.client.get("/quiz/play/")
+        self.assertEqual(response.wsgi_request.path, "/quiz/play/")
+        self.assertContains(response, 'data-ignore-pages="/quiz/play/"')
+
     def test_navigation_link(self):
         self.assertContains(self.client.get("/"), 'href="/quiz/"', count=2)
