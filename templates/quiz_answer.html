@@ -1,0 +1,8 @@
+{% if answer.correct %}
+    <p class="quiz-verdict green-text text-darken-3"><i class="material-icons" aria-hidden="true">check_circle</i> Correct!</p>
+{% else %}
+    <p class="quiz-verdict red-text text-darken-3"><i class="material-icons" aria-hidden="true">cancel</i> {{ answer.wrong_message }}</p>
+    <p>You chose {{ answer.chosen }}. The right answer is <strong>{{ answer.right_answer }}</strong>.</p>
+{% endif %}
+<p>{{ answer.explanation }}
+    {% if answer.person %}<a href="{% url 'PhD-numeric-detail-view' answer.person %}" target="_blank">See {{ answer.person_name }}'s page</a>{% endif %}</p>

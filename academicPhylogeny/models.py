@@ -368,3 +368,44 @@ class LegacyPicture(models.Model):
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         make_thumbnail(self.photo.path)
+
+
+class QuizRound(models.Model):
+    # One round of the quiz. The right answers stay here on the server; the
+    # player's session only holds the round's id. Rounds that never make it to
+    # the leaderboard are deleted after a day (see quiz_views.py).
+    questions = models.JSONField()  # built by quiz.build_round()
+    answers = models.JSONField(default=list)  # the option chosen for each question so far
+    current = models.PositiveSmallIntegerField(default=0)  # how many questions have been answered
+    question_shown_at = models.DateTimeField(null=True)  # empty while the last answer is being reviewed
+    score = models.PositiveSmallIntegerField(default=0)
+    milliseconds = models.PositiveIntegerField(default=0, verbose_name="Time taken (ms)")
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, verbose_name="Finished")
+    name = models.CharField(max_length=20, blank=True)
+    hidden = models.BooleanField(default=False, help_text="Hidden entries don't appear on the leaderboard.")
+
+    class Meta:
+        verbose_name = "Quiz leaderboard entry"
+        verbose_name_plural = "Quiz leaderboard entries"
+        ordering = ["-score", "milliseconds", "finished_at", "pk"]
+        indexes = [models.Index(fields=["-score", "milliseconds"], name="quiz_leaderboard")]
+
+    def __str__(self):
+        return "%s: %d in %s" % (self.name or "No name", self.score, self.time_taken)
+
+    @property
+    def time_taken(self):
+        minutes, seconds = divmod(self.milliseconds / 1000, 60)
+        return "%d:%04.1f" % (minutes, int(seconds * 10) / 10)
+
+    @classmethod
+    def leaderboard(cls, size=20):
+        """The best round for each name, so one keen player can't fill the board."""
+        best = {}
+        entries = cls.objects.filter(hidden=False, finished_at__isnull=False).exclude(name="")
+        for entry in entries.defer("questions", "answers").iterator(chunk_size=100):
+            best.setdefault(entry.name.casefold(), entry)
+            if len(best) == size:
+                break
+        return list(best.values())

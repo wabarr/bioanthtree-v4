@@ -2,17 +2,26 @@ import csv
 import hashlib
 import io
 import json
+import random
+import re
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth.models import Permission, User
 from django.core import mail
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
-from django.test import TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+from django.utils.html import escape
 
 import requests
 
 from .bluesky import MAX_POST_LENGTH, people_to_feature, write_post
-from .models import PhD, PhDupdate, UserProfile, school, socialMediaPosts, specialization, userContact
+from . import quiz, quiz_views
+from .models import PhD, PhDupdate, QuizRound, UserProfile, school, socialMediaPosts, specialization, userContact
+from .quiz_names import clean_name, validate_name
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -586,3 +595,494 @@ class ChangeEmailTests(BaseTestCase):
         with mock.patch("academicPhylogeny.change_email.EmailMessage.send", side_effect=OSError("mail down")):
             with self.assertLogs("academicPhylogeny", "ERROR"):
                 self.assertContains(self.ask(), "couldn&#x27;t send")
+
+
+class QuizDataMixin:
+    """Enough made-up people for every type of quiz question.
+
+    A founder (1930), 12 advisors (1960 on) and their students. Advisor number
+    n has n + 2 students, spread unevenly over five schools, five
+    specializations and seven years. The last student has 3 students too.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.schools = [school.objects.create(name=name) for name in [
+            "Alpha College", "Birch Institute", "Cedar Polytechnic", "Dogwood Academy", "Elm State"]]
+        cls.unknown = school.objects.create(name="Unknown")
+        cls.specials = [specialization.objects.create(name="Special %s" % letter) for letter in "ABCDE"]
+        cls.founder = cls.person("Fay", "Founder", 1930)
+        cls.advisors = [cls.person("Advisor", "Number%d" % n, 1960 + n, [cls.founder], n) for n in range(1, 13)]
+        count = 0
+        for n, advisor in enumerate(cls.advisors, start=1):
+            for _ in range(n + 2):
+                # triangular spacing, so schools, years and specializations have different totals
+                step = int((2 * count + 0.25) ** 0.5)
+                student = cls.person("Student", "Number%d" % count, 1990 + step % 7, [advisor], step % 5,
+                                     special=0 if count % 2 else step % 5)
+                count += 1
+        for n in range(3):
+            cls.person("Grandstudent", "Number%d" % n, 2010, [student])
+
+    @classmethod
+    def person(cls, first, last, year=2000, advisors=(), group=0, special=None, **kwargs):
+        fields = {"validated": True, "school": cls.schools[group % 5], "submitter_emailed_after_approval": True,
+                  "submitter_email": "a@b.edu", "source_of_info": "test", **kwargs}
+        person = PhD.objects.create(firstName=first, lastName=last, year=year, **fields)
+        person.advisor.set(advisors)
+        person.specialization.add(cls.specials[group % 5 if special is None else special])
+        return person
+
+    def setUp(self):
+        cache.clear()  # the limit on starting rounds
+        for name, value in [("MIN_SPECIALISTS", 5), ("MIN_SCHOOL_PHDS", 5),
+                            ("BIG_NAME_STUDENTS", 3), ("HOOTON", "Fay Founder")]:
+            patcher = mock.patch.object(quiz, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+
+class QuizQuestionTests(QuizDataMixin, TestCase):
+    every_type = [quiz.generations_from_hooton, *quiz.RECORD_QUESTIONS, *quiz.VARIED_QUESTIONS]
+
+    def ask(self, question_type, seeds=50):
+        """Every question of this type from a range of random seeds."""
+        data = quiz.QuizData()
+        questions = [question_type(data, random.Random(seed)) for seed in range(seeds)]
+        return [q for q in questions if q]
+
+    def right(self, question):
+        return question["options"][question["answer"]]
+
+    def test_every_type_gives_valid_questions(self):
+        for question_type in self.every_type:
+            with self.subTest(question_type=question_type.__name__):
+                questions = self.ask(question_type)
+                self.assertTrue(questions)
+                for question in questions:
+                    self.assertEqual(len(set(question["options"])), 4)
+                    self.assertIn(question["answer"], range(4))
+                    self.assertIn(self.right(question), question["explanation"])
+
+    def test_most_students(self):
+        for question in self.ask(quiz.most_students):
+            self.assertEqual(self.right(question), "Advisor Number12")
+            self.assertIn("14 students", question["explanation"])
+
+    def test_comparison_answers_list_the_other_numbers(self):
+        for question in self.ask(quiz.most_students):
+            for option in question["options"]:
+                if option != self.right(question):
+                    first, last = option.split()
+                    advisor = PhD.objects.get(firstName=first, lastName=last)
+                    self.assertIn("%s (%d)" % (option, advisor.phd_set.count()), question["explanation"])
+        for question in self.ask(quiz.earliest_phd):
+            years = [int(year) for year in re.findall(r"\((\d+)\)", question["explanation"])]
+            self.assertEqual(len(years), 3)
+            self.assertEqual(years, sorted(years))
+        for question_type in [*quiz.RECORD_QUESTIONS, quiz.more_students, quiz.busiest_year, quiz.average_students,
+                              quiz.school_for_specialization, quiz.earliest_phd]:
+            for question in self.ask(question_type):
+                wrong = [option for option in question["options"] if option != self.right(question)]
+                others = question["explanation"].split("The others: ")[1]
+                self.assertTrue(all("%s (" % option in others for option in wrong))
+
+    def test_most_students_follows_new_records(self):
+        for n in range(20):
+            self.person("New", "Student%d" % n, 2001, [self.advisors[0]])
+        self.assertEqual(self.right(self.ask(quiz.most_students, 1)[0]), "Advisor Number1")
+
+    def test_unapproved_people_are_ignored(self):
+        for n in range(20):
+            self.person("New", "Student%d" % n, 2001, [self.advisors[0]], validated=False)
+        self.assertEqual(self.right(self.ask(quiz.most_students, 1)[0]), "Advisor Number12")
+
+    def test_tie_for_first_place_is_skipped(self):
+        self.person("Extra", "Student", 2001, [self.advisors[10]])  # now 14 each
+        self.assertEqual(self.ask(quiz.most_students), [])
+
+    def test_most_descendants(self):
+        question = self.ask(quiz.most_descendants, 1)[0]
+        self.assertEqual(self.right(question), "Fay Founder")
+        self.assertIn("%d descendants" % (PhD.objects.count() - 1), question["explanation"])
+
+    def test_descendants_survive_a_loop_in_the_data(self):
+        self.founder.advisor.add(self.advisors[0])
+        found = quiz.QuizData().descendants(self.founder.pk)
+        self.assertEqual(len(found), PhD.objects.count() - 1)
+
+    def test_unknown_school_is_never_used(self):
+        for n in range(60):
+            self.person("Lost", "Person%d" % n, 1995, school=self.unknown)
+        for question_type in [quiz.biggest_school, quiz.which_school, quiz.school_for_specialization]:
+            for question in self.ask(question_type):
+                self.assertNotIn("Unknown", question["options"])
+
+    def test_duplicate_school_records_are_not_offered_together(self):
+        self.assertTrue(quiz.same_school("The Pennsylvania State University", "Pennsylvania State University"))
+        self.assertTrue(quiz.same_school("University of Illinois at Urbana-Champaign",
+                                         "University of Illinois, Urbana-Champaign"))
+        self.assertTrue(quiz.same_school("University of Texas at Austin", "University of Texas at Austinb"))
+        self.assertFalse(quiz.same_school("University of Texas at Austin", "University of Texas at San Antonio"))
+        self.assertFalse(quiz.same_school("University of Washington", "Washington University in St. Louis"))
+
+    def test_comparisons_have_a_clear_winner(self):
+        counts = {str(p): p.phd_set.count() for p in PhD.objects.all()}
+        for question in self.ask(quiz.more_students):
+            values = [counts[option] for option in question["options"]]
+            best = values.pop(question["answer"])
+            self.assertTrue(all(value * 1.1 < best for value in values))
+
+        for question in self.ask(quiz.busiest_year):
+            values = [PhD.objects.filter(year=int(option)).count() for option in question["options"]]
+            best = values.pop(question["answer"])
+            self.assertTrue(all(value * 1.1 < best for value in values))
+
+    def test_average_students_counts_people_without_any(self):
+        for question in self.ask(quiz.average_students):
+            averages = []
+            for name in question["options"]:
+                people = PhD.objects.filter(specialization__name=name)
+                averages.append(sum(p.phd_set.count() for p in people) / people.count())
+            self.assertEqual(averages.index(max(averages)), question["answer"])
+            self.assertIn("%.2f students" % max(averages), question["explanation"])
+
+    def test_relationship_questions_have_one_right_answer(self):
+        def by_name(name):
+            first, last = name.split(" ", 1)
+            return PhD.objects.get(firstName=first, lastName=last)
+
+        for question in self.ask(quiz.whose_student):
+            advisor = question["text"].split("student of ")[1].rstrip("?")
+            is_student = [by_name(option).advisor.filter(pk=by_name(advisor).pk).exists()
+                          for option in question["options"]]
+            self.assertEqual([i for i, yes in enumerate(is_student) if yes], [question["answer"]])
+        for question in self.ask(quiz.who_advised):
+            student = by_name(question["text"].split("Who was ")[1].split("'s PhD")[0])
+            is_advisor = [student.advisor.filter(pk=by_name(option).pk).exists() for option in question["options"]]
+            self.assertEqual([i for i, yes in enumerate(is_advisor) if yes], [question["answer"]])
+
+    def test_people_with_two_advisors_are_not_asked_about(self):
+        for advisor in self.advisors:
+            advisor.advisor.add(self.person("Co", "Advisor%d" % advisor.pk, 1935, validated=False))
+        for question in self.ask(quiz.who_advised):
+            self.assertNotIn("Who was Advisor", question["text"])
+
+    def test_people_who_opted_out_are_never_named(self):
+        PhD.objects.filter(pk__in=[self.advisors[11].pk, self.advisors[5].pk]).update(never_post_to_bluesky=True)
+        for question_type in self.every_type:
+            for question in self.ask(question_type):
+                text = json.dumps(question)
+                self.assertNotIn("Advisor Number12", text)
+                self.assertNotIn("Advisor Number6", text)
+
+    def test_generations_from_hooton(self):
+        last_student = PhD.objects.get(lastName="Number0", firstName="Grandstudent").advisor.get()
+        questions = self.ask(quiz.generations_from_hooton, 100)
+        # everyone else with enough students is one generation down, so only this person can be the answer
+        for question in questions:
+            self.assertEqual(self.right(question), str(last_student))
+            self.assertEqual(question["text"], "Which of these people is 2 academic generations removed from Fay Founder?")
+            self.assertEqual(question["explanation"],
+                             "The line runs Fay Founder → Advisor Number12 → %s." % last_student)
+
+    def test_generations_leave_out_people_with_unequal_routes(self):
+        generations = quiz.QuizData().generations_from(self.founder.pk)
+        self.assertEqual(generations[self.advisors[0].pk], 1)
+        self.advisors[0].advisor.add(self.advisors[1])  # now both one and two generations down
+        generations = quiz.QuizData().generations_from(self.founder.pk)
+        self.assertNotIn(self.advisors[0].pk, generations)
+        self.assertEqual(generations[self.advisors[1].pk], 1)
+
+    def test_generations_survive_a_loop_in_the_data(self):
+        self.founder.advisor.add(self.advisors[0])
+        quiz.QuizData().generations_from(self.founder.pk)
+        self.ask(quiz.generations_from_hooton)
+
+    def test_round_works_without_hooton(self):
+        with mock.patch.object(quiz, "HOOTON", "Nobody Here"):
+            self.assertEqual(len(quiz.build_round()), quiz.ROUND_LENGTH)
+
+    def test_round(self):
+        rounds = [quiz.build_round(random.Random(seed)) for seed in range(20)]
+        for questions in rounds:
+            self.assertEqual(len(questions), quiz.ROUND_LENGTH)
+            self.assertEqual(len({q["text"] for q in questions}), quiz.ROUND_LENGTH)
+            self.assertEqual([q["kind"] for q in questions].count("generations_from_hooton"), 1)
+            kinds = [q["kind"] for q in questions]
+            self.assertEqual(sum(kinds.count(f.__name__) for f in quiz.RECORD_QUESTIONS), 1)
+            self.assertFalse({"most_students", "more_students"} <= set(kinds))
+        self.assertGreater(len({json.dumps(questions) for questions in rounds}), 15)
+
+    def test_round_avoids_given_record_questions(self):
+        for seed in range(20):
+            questions = quiz.build_round(random.Random(seed), avoid={"most_students"})
+            self.assertEqual(len(questions), quiz.ROUND_LENGTH)
+            self.assertEqual(len(quiz.record_kinds(questions) - {"most_students"}), 1)
+            self.assertNotIn("most_students", quiz.record_kinds(questions))
+
+    def test_round_uses_few_queries(self):
+        with self.assertNumQueries(5):
+            quiz.build_round()
+
+    def test_thin_data_gives_no_round(self):
+        PhD.objects.exclude(pk=self.founder.pk).delete()
+        self.assertIsNone(quiz.build_round())
+        PhD.objects.all().delete()
+        self.assertIsNone(quiz.build_round())
+
+
+class QuizNameTests(SimpleTestCase):
+    def test_accepts_ordinary_names(self):
+        for name in ["Al", "Ann 455", "José", "Yuki Kinoshita", "Nazir", "Hancock", "Cassidy", "Dick Smith",
+                     "Matsushita", "Scunthorpe", "J.R. Napier", "O'Higgins", "李明", "Therapist", "Lucy3.2mya"]:
+            with self.subTest(name=name):
+                validate_name(clean_name(name))
+
+    def test_refuses_offensive_names_and_links(self):
+        for name in ["Fuck", "xXfuckXx", "FUUUUCK", "f u c k", "f.u.c.k", "sh1t", "$hit", "a55", "Big Cock", "fück",
+                     "buy.example.com", "http://x", "me@mail.org", "www.spam", "!!!", "x", "", "a" * 21]:
+            with self.subTest(name=name), self.assertRaises(ValidationError):
+                validate_name(clean_name(name))
+
+    def test_removes_invisible_characters(self):
+        self.assertEqual(clean_name("  Lu\u200bcy \u202e\n  A. "), "Lucy A.")
+
+
+class QuizPlayTests(QuizDataMixin, TestCase):
+    def start(self, client=None):
+        client = client or self.client
+        self.assertRedirects(client.post("/quiz/start/"), "/quiz/play/")
+        return QuizRound.objects.get(pk=client.session["quiz_round"])
+
+    def answer(self, quiz_round, correct=True, client=None):
+        quiz_round.refresh_from_db()
+        right = quiz_round.questions[quiz_round.current]["answer"]
+        response = (client or self.client).post(
+            "/quiz/play/", {"question": quiz_round.current, "choice": right if correct else (right + 1) % 4})
+        quiz_round.refresh_from_db()
+        return response
+
+    def next(self, client=None):
+        return (client or self.client).post("/quiz/play/", {"next": "1"})
+
+    def play(self, correct=10, seconds=60, client=None):
+        quiz_round = self.start(client)
+        for i in range(10):
+            self.answer(quiz_round, i < correct, client)
+            self.next(client)
+        # the clock can't be faked from the browser, so set it here
+        QuizRound.objects.filter(pk=quiz_round.pk).update(milliseconds=seconds * 1000)
+        quiz_round.refresh_from_db()
+        return quiz_round
+
+    def entry(self, name, score=5, seconds=60, **kwargs):
+        return QuizRound.objects.create(questions=[], name=name, score=score, milliseconds=seconds * 1000,
+                                        finished_at=timezone.now(), **kwargs)
+
+    def test_whole_round(self):
+        response = self.client.get("/quiz/")
+        self.assertContains(response, "Start the quiz")
+        self.assertContains(response, "Nobody is on the leaderboard yet")
+        quiz_round = self.play(correct=7)
+        self.assertEqual((quiz_round.score, quiz_round.current), (7, 10))
+        self.assertContains(self.client.get("/quiz/play/"), "See your results")
+
+        response = self.client.get("/quiz/results/")
+        self.assertContains(response, "You scored 7 out of 10")
+        self.assertContains(response, "Correct!", count=7)
+        self.assertContains(response, "The right answer is", count=3)
+        self.assertRedirects(self.client.post("/quiz/results/", {"name": " Lucy  A "}), "/quiz/results/")
+        self.assertContains(self.client.get("/quiz/results/"), "You're on the leaderboard, Lucy A!")
+        self.assertEqual([e.name for e in QuizRound.leaderboard()], ["Lucy A"])
+        self.assertContains(self.client.get("/quiz/"), "Lucy A")
+
+    def test_record_question_differs_from_the_previous_round(self):
+        previous = set()
+        for _ in range(12):
+            record = quiz.record_kinds(self.start().questions)
+            self.assertEqual(len(record), 1)
+            self.assertNotEqual(record, previous)
+            previous = record
+
+    def test_wrong_answers_get_different_messages(self):
+        quiz_round = self.play(correct=0)
+        messages = [question["wrong_message"] for question in quiz_round.questions]
+        self.assertEqual(sorted(messages), sorted(quiz.WRONG_MESSAGES))
+        self.assertEqual(len(set(messages)), quiz.ROUND_LENGTH)
+        for _ in range(2):  # the same each time the page is loaded
+            reviews = self.client.get("/quiz/results/").context["reviews"]
+            self.assertEqual([answer["wrong_message"] for answer in reviews], messages)
+        self.assertContains(self.client.get("/quiz/play/"), escape(messages[-1]))
+
+    def test_answer_is_not_sent_before_it_is_given(self):
+        quiz_round = self.start()
+        question = quiz_round.questions[0]
+        response = self.client.get("/quiz/play/")
+        self.assertEqual(set(response.context["question"]), {"text", "note", "options"})
+        self.assertNotContains(response, question["explanation"], html=False)
+        self.assertNotContains(response, "right answer")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertNotIn("answer", json.dumps(dict(self.client.session)))
+        self.answer(quiz_round, correct=False)
+        self.assertContains(self.client.get("/quiz/play/"), "The right answer is")
+
+    def test_answer_cannot_be_changed(self):
+        quiz_round = self.start()
+        self.answer(quiz_round, correct=False)
+        right = quiz_round.questions[0]["answer"]
+        self.client.post("/quiz/play/", {"question": 0, "choice": right})
+        self.next()
+        self.client.post("/quiz/play/", {"question": 0, "choice": right})  # an old tab
+        quiz_round.refresh_from_db()
+        self.assertEqual((quiz_round.score, quiz_round.current, len(quiz_round.answers)), (0, 1, 1))
+
+    def test_simultaneous_answers_count_once(self):
+        quiz_round = self.start()
+        right = str(quiz_round.questions[0]["answer"])
+        copies = [QuizRound.objects.get(pk=quiz_round.pk) for _ in range(2)]
+        for copy in copies:
+            quiz_views.record_answer(copy, "0", right)
+        quiz_round.refresh_from_db()
+        self.assertEqual((quiz_round.score, quiz_round.current), (1, 1))
+
+    def test_bad_answers_are_ignored(self):
+        quiz_round = self.start()
+        for data in [{}, {"question": 0}, {"question": 0, "choice": 4}, {"question": 0, "choice": -1},
+                     {"question": 0, "choice": "x"}, {"question": 5, "choice": 0}, {"choice": 0},
+                     {"question": 0, "choice": "\u0661"}]:
+            with self.subTest(data=data):
+                self.assertRedirects(self.client.post("/quiz/play/", {**data, "score": 10}), "/quiz/play/")
+                quiz_round.refresh_from_db()
+                self.assertEqual((quiz_round.current, quiz_round.score), (0, 0))
+
+    def test_questions_cannot_be_skipped(self):
+        quiz_round = self.start()
+        self.next()
+        quiz_round.refresh_from_db()
+        self.assertEqual(quiz_round.current, 0)
+        self.assertRedirects(self.client.get("/quiz/results/"), "/quiz/play/")
+        self.client.post("/quiz/results/", {"name": "Lucy"})
+        quiz_round.refresh_from_db()
+        self.assertEqual(quiz_round.name, "")
+
+    def test_clock_runs_only_while_a_question_is_shown(self):
+        quiz_round = self.start()
+        now = timezone.now()
+        QuizRound.objects.filter(pk=quiz_round.pk).update(question_shown_at=now - timedelta(seconds=30))
+        self.client.get("/quiz/play/")  # reloading doesn't restart it
+        self.answer(quiz_round)
+        self.assertGreaterEqual(quiz_round.milliseconds, 30000)
+        self.assertLess(quiz_round.milliseconds, 40000)
+        self.assertIsNone(quiz_round.question_shown_at)
+
+    def test_finished_round_cannot_be_replayed_or_renamed(self):
+        quiz_round = self.play(correct=3)
+        self.client.post("/quiz/play/", {"question": 9, "choice": quiz_round.questions[9]["answer"]})
+        self.next()
+        self.client.post("/quiz/results/", {"name": "Lucy", "score": 10})
+        self.client.post("/quiz/results/", {"name": "Other"})
+        quiz_round.refresh_from_db()
+        self.assertEqual((quiz_round.score, quiz_round.name), (3, "Lucy"))
+        self.assertEqual(QuizRound.objects.count(), 1)
+
+    def test_other_visitors_cannot_reach_a_round(self):
+        self.play()
+        stranger = Client()
+        self.assertRedirects(stranger.get("/quiz/play/"), "/quiz/")
+        self.assertRedirects(stranger.post("/quiz/results/", {"name": "Thief"}), "/quiz/")
+        self.assertFalse(QuizRound.objects.filter(name="Thief").exists())
+
+    def test_get_does_not_start_a_round(self):
+        self.assertEqual(self.client.get("/quiz/start/").status_code, 405)
+        self.client.get("/quiz/")
+        self.assertEqual(QuizRound.objects.count(), 0)
+        self.assertNotIn("sessionid", self.client.cookies)
+
+    def test_posts_need_a_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        for url in ["/quiz/start/", "/quiz/play/", "/quiz/results/"]:
+            self.assertEqual(client.post(url).status_code, 403)
+
+    def test_name_is_checked(self):
+        quiz_round = self.play()
+        for data in [{"name": "fuck"}, {"name": "x.com"}, {"name": ""}, {"name": "Bot", "website": "http://x"}]:
+            with self.subTest(data=data):
+                self.assertEqual(self.client.post("/quiz/results/", data).status_code, 200)
+                quiz_round.refresh_from_db()
+                self.assertEqual(quiz_round.name, "")
+
+    def test_implausibly_fast_round_cannot_be_entered(self):
+        quiz_round = self.play(seconds=2)
+        self.assertContains(self.client.get("/quiz/results/"), "too quick")
+        self.client.post("/quiz/results/", {"name": "Bot"})
+        quiz_round.refresh_from_db()
+        self.assertEqual(quiz_round.name, "")
+
+    def test_names_are_escaped(self):
+        self.play()
+        self.client.post("/quiz/results/", {"name": "<b>Lucy</b>"})
+        for url in ["/quiz/", "/quiz/results/"]:
+            response = self.client.get(url)
+            self.assertNotContains(response, "<b>Lucy")
+            self.assertContains(response, "&lt;b&gt;Lucy")
+
+    def test_leaderboard_order(self):
+        self.entry("Slow", 9, 90)
+        self.entry("Low", 5, 20)
+        self.entry("Fast", 9, 30)
+        self.entry("fast", 10, 80)  # the same name's best round counts
+        self.entry("Rude", 10, 25, hidden=True)
+        self.entry("", 10, 25)
+        self.assertEqual([e.name for e in QuizRound.leaderboard()], ["fast", "Slow", "Low"])
+        for n in range(30):
+            self.entry("Player %d" % n)
+        self.assertEqual(len(QuizRound.leaderboard()), 20)
+
+    def test_time_taken(self):
+        self.assertEqual(QuizRound(milliseconds=61999).time_taken, "1:01.9")
+        self.assertEqual(QuizRound(milliseconds=5000).time_taken, "0:05.0")
+
+    def test_old_unnamed_rounds_are_deleted(self):
+        old = self.start()
+        kept = self.entry("Lucy")
+        QuizRound.objects.update(started_at=timezone.now() - timedelta(days=2))
+        self.start(Client())
+        self.assertFalse(QuizRound.objects.filter(pk=old.pk).exists())
+        self.assertTrue(QuizRound.objects.filter(pk=kept.pk).exists())
+        self.assertRedirects(self.client.get("/quiz/play/"), "/quiz/")
+
+    def test_starts_are_limited_per_address(self):
+        with mock.patch.object(quiz_views, "STARTS_ALLOWED", 2):
+            for _ in range(2):
+                self.client.post("/quiz/start/", headers={"x-forwarded-for": "1.1.1.1"})
+            # a made-up address in front doesn't get around it
+            response = self.client.post("/quiz/start/", headers={"x-forwarded-for": "9.9.9.9, 1.1.1.1"}, follow=True)
+            self.assertContains(response, "Too many quizzes")
+            self.assertEqual(QuizRound.objects.count(), 2)
+            self.client.post("/quiz/start/", headers={"x-forwarded-for": "2.2.2.2"})
+            self.assertEqual(QuizRound.objects.count(), 3)
+
+    def test_quiz_unavailable_when_data_is_thin(self):
+        PhD.objects.all().delete()
+        response = self.client.post("/quiz/start/", follow=True)
+        self.assertContains(response, "available right now")
+
+    def test_admin_can_hide_and_delete_entries(self):
+        admin = User.objects.create_superuser("boss", "boss@b.edu", "pw")
+        self.client.force_login(admin)
+        entry, other = self.entry("Rude"), self.entry("Spam")
+        self.entry("")
+        url = "/admin/academicPhylogeny/quizround/"
+        self.assertEqual({e.name for e in self.client.get(url).context["cl"].result_list}, {"Rude", "Spam"})
+        self.assertEqual(self.client.get("%s%d/change/" % (url, entry.pk)).status_code, 200)
+        self.assertEqual(self.client.get(url + "add/").status_code, 403)
+        self.client.post(url, {"action": "hide_entries", "_selected_action": [entry.pk]})
+        self.assertEqual([e.name for e in QuizRound.leaderboard()], ["Spam"])
+        self.client.post("%s%d/delete/" % (url, other.pk), {"post": "yes"})
+        self.assertEqual(QuizRound.leaderboard(), [])
+        self.client.post(url, {"action": "show_entries", "_selected_action": [entry.pk]})
+        self.assertEqual([e.name for e in QuizRound.leaderboard()], ["Rude"])
+
+    def test_navigation_link(self):
+        self.assertContains(self.client.get("/"), 'href="/quiz/"', count=2)

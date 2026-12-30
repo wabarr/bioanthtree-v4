@@ -1,0 +1,23 @@
+<div class="card">
+    <div class="card-content">
+        <span class="card-title">Leaderboard</span>
+        {% if leaderboard %}
+        <table class="quiz-table">
+            <thead><tr><th>#</th><th>Name</th><th class="number">Score</th><th class="number">Time</th></tr></thead>
+            <tbody>
+            {% for entry in leaderboard %}
+                <tr{% if quiz_round and entry.pk == quiz_round.pk %} class="amber lighten-4"{% endif %}>
+                    <td>{{ forloop.counter }}</td>
+                    <td class="name">{{ entry.name }}</td>
+                    <td class="number">{{ entry.score }}</td>
+                    <td class="number">{{ entry.time_taken }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p class="grey-text text-darken-1" style="margin-top:12px;">The top 20 names, each with their best round. The faster time wins a tie.</p>
+        {% else %}
+        <p>Nobody is on the leaderboard yet. You could be the first!</p>
+        {% endif %}
+    </div>
+</div>

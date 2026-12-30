@@ -6,6 +6,7 @@ from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 from ajax_select import urls as ajax_select_urls
 
+from academicPhylogeny.quiz_views import quiz_home, quiz_play, quiz_results, quiz_start
 from academicPhylogeny.sitemaps import PhDSitemap
 from academicPhylogeny.views import (
     AboutView, AddPhDView, AfterCreateUserprofileView, ClaimPhDView, ContactView, CookiePolicy,
@@ -61,5 +62,10 @@ urlpatterns = [
     path("phdcsv/", phdcsv),
     path("missing/", MissingData.as_view(), name="missing-data"),
     path("cookie-policy/", CookiePolicy.as_view(), name="cookie-policy"),
+    # quiz pages never put names or round ids in the address, because analytics records it
+    path("quiz/", quiz_home, name="quiz"),
+    path("quiz/start/", quiz_start, name="quiz-start"),
+    path("quiz/play/", quiz_play, name="quiz-play"),
+    path("quiz/results/", quiz_results, name="quiz-results"),
     path("", HomePageView.as_view(), name="home"),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

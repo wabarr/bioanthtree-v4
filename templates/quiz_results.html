@@ -1,0 +1,60 @@
+{% extends "quiz_base.html" %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <div class="col s12 l8 offset-l2">
+            <h3>You scored {{ quiz_round.score }} out of {{ round_length }}</h3>
+            <p>Your time was {{ quiz_round.time_taken }}.</p>
+
+            {% if form %}
+            <div class="card">
+                <div class="card-content">
+                    <span class="card-title">Join the leaderboard</span>
+                    <p>Pick a nickname of up to {{ name_length }} characters. Everyone can see it, and you can't change it afterwards.</p>
+                    <form method="post" action="{% url 'quiz-results' %}">
+                        {% csrf_token %}
+                        {{ form.name.errors }}
+                        <label for="id_name">Nickname</label>
+                        <input type="text" name="name" id="id_name" maxlength="{{ name_length }}" required autocomplete="nickname" value="{{ form.name.value|default_if_none:'' }}">
+                        <div class="quiz-website" aria-hidden="true">
+                            <label for="id_website">Leave this empty</label>
+                            <input type="text" name="website" id="id_website" tabindex="-1" autocomplete="off">
+                        </div>
+                        <button type="submit" class="btn waves-effect waves-light">Add my score</button>
+                    </form>
+                </div>
+            </div>
+            {% elif quiz_round.name %}
+                {% if on_board %}
+                    <p>You're on the leaderboard, {{ quiz_round.name }}!</p>
+                {% else %}
+                    <p>Thanks for playing, {{ quiz_round.name }}. This round isn't on the leaderboard, which shows
+                        the top 20 names and only the best round for each name.</p>
+                {% endif %}
+            {% else %}
+                <p>That was too quick to go on the leaderboard. Take a little longer over the questions next time!</p>
+            {% endif %}
+
+            <form method="post" action="{% url 'quiz-start' %}">
+                {% csrf_token %}
+                <p><button type="submit" class="btn waves-effect waves-light">Play again</button></p>
+            </form>
+        </div>
+        <div class="col s12 l8 offset-l2">
+            {% include "quiz_leaderboard.html" %}
+        </div>
+        <div class="col s12 l8 offset-l2">
+            <h4>Your answers</h4>
+            {% for answer in reviews %}
+                <div class="card">
+                    <div class="card-content">
+                        <p><strong>{{ answer.number }}. {{ answer.text }}</strong></p>
+                        {% include "quiz_answer.html" %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

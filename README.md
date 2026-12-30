@@ -327,3 +327,15 @@ data changed.
 - Logout is now a POST form (Django 5 requirement). See `templates/login-strip.html`.
 - The `post2social` command and the `tweepy` dependency have been removed. The
   `socialMediaPosts` table keeps their history and now records Bluesky posts.
+
+## Quiz
+
+Anyone can play at `/quiz/` without an account. Questions are worked out from
+the database each time a round starts (`academicPhylogeny/quiz.py`).
+
+- **Moderating names:** open "Quiz leaderboard entries" in the admin and hide or
+  delete an entry. The list of refused words is in `academicPhylogeny/quiz_names.py`.
+- People marked "Never post to Bluesky" are counted in totals but never named in
+  the quiz.
+- Rounds that aren't put on the leaderboard are deleted after a day, the next
+  time someone starts a round.

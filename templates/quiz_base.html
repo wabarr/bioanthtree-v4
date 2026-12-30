@@ -1,0 +1,21 @@
+{% extends "default.html" %}
+
+{% block extrastyle %}
+<style>
+    .quiz-option {
+        display: block; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 12px 16px;
+        background: #fff; color: #1565c0; border: 1px solid #1e88e5; border-radius: 3px;
+        font: inherit; font-size: 1.1rem; line-height: 1.4; text-align: left; cursor: pointer;
+    }
+    .quiz-option:hover, .quiz-option:focus { background: #e3f2fd; }
+    .quiz-option:focus { outline: 2px solid #1565c0; outline-offset: 2px; }
+    .quiz-question { font-size: 1.5rem; line-height: 1.35; margin: 0 0 16px; }
+    .quiz-status { display: flex; justify-content: space-between; }
+    .quiz-verdict { font-size: 1.3rem; margin: 0 0 8px; }
+    .quiz-verdict .material-icons { vertical-align: middle; }
+    .quiz-table td, .quiz-table th { padding: 8px 5px; }
+    .quiz-table .name { overflow-wrap: anywhere; }
+    .quiz-table .number { text-align: right; white-space: nowrap; }
+    .quiz-website { position: absolute; left: -9999px; }
+</style>
+{% endblock %}

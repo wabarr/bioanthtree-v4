@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 from django.db import models
 from academicPhylogeny.models import (
-    LegacyPicture, PhD, PhDupdate, UserProfile, UserProfilePicture, frequently_asked_question,
+    LegacyPicture, PhD, PhDupdate, QuizRound, UserProfile, UserProfilePicture, frequently_asked_question,
     school, socialMediaPosts, specialization, userContact,
 )
 from ajax_select import make_ajax_form
@@ -102,6 +102,33 @@ class LegacyPictureAdmin(AjaxSelectAdminMixin, admin.ModelAdmin):
                           {'associated_PhD':'PhD'}
                           )
 
+class QuizRoundAdmin(admin.ModelAdmin):
+    # for moderating the leaderboard: hide or delete entries
+    list_display = ("name", "score", "time_taken", "finished_at", "hidden")
+    list_editable = ("hidden",)
+    list_filter = ("hidden", "finished_at")
+    search_fields = ("name",)
+    ordering = ("-finished_at",)
+    fields = ("name", "score", "time_taken", "finished_at", "hidden")
+    readonly_fields = ("name", "score", "time_taken", "finished_at")
+    actions = ["hide_entries", "show_entries"]
+
+    def get_queryset(self, request):
+        # rounds without a name aren't on the leaderboard, and get deleted after a day
+        return super().get_queryset(request).exclude(name="").defer("questions", "answers")
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description="Hide from the leaderboard", permissions=["change"])
+    def hide_entries(self, request, queryset):
+        self.message_user(request, "Entries hidden: %d" % queryset.update(hidden=True))
+
+    @admin.action(description="Show on the leaderboard", permissions=["change"])
+    def show_entries(self, request, queryset):
+        self.message_user(request, "Entries shown: %d" % queryset.update(hidden=False))
+
+admin.site.register(QuizRound, QuizRoundAdmin)
 admin.site.register(frequently_asked_question,FAQadmin)
 admin.site.register(school, SchoolAdmin)
 admin.site.register(PhD, PhDAdmin)
