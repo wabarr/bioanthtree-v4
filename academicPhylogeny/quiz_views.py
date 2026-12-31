@@ -12,6 +12,7 @@ actually at, so repeated or simultaneous requests can't answer a question twice.
 """
 
 from datetime import timedelta
+from urllib.parse import quote, urlencode
 
 from django import forms
 from django.contrib import messages
@@ -21,13 +22,14 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from .models import QuizRound
 from .quiz import ROUND_LENGTH, build_round, record_kinds
 from .quiz_names import MAX_NAME_LENGTH, clean_name, validate_name
 
 SESSION_KEY = "quiz_round"
+QUIZ_URL = "https://www.bioanthtree.org/quiz/"
 KEEP_UNNAMED = timedelta(days=1)
 MIN_MILLISECONDS = 10_000  # nobody reads ten questions faster than this
 
@@ -67,6 +69,27 @@ def too_many_starts(request):
         return False
 
 
+def share_links(message):
+    """The message and links for quiz_share.html.
+
+    These are ordinary links. Never swap them for the networks' own buttons,
+    which load outside code and set cookies. The address says which button was
+    used, but never the player's name or score.
+    """
+    def address(medium):
+        return "%s?%s" % (QUIZ_URL, urlencode({"utm_source": "share", "utm_medium": medium}))
+
+    return {
+        "message": message,
+        "bluesky": "https://bsky.app/intent/compose?" + urlencode(
+            {"text": "%s %s" % (message, address("bluesky"))}, quote_via=quote),  # %20, as apps may show a + as it is
+        # Facebook takes only an address, and shows that page's preview
+        "facebook": "https://www.facebook.com/sharer/sharer.php?" + urlencode({"u": address("facebook")}),
+        "copy_address": address("copy"),
+        "menu_address": address("menu"),
+    }
+
+
 def get_round(request):
     pk = request.session.get(SESSION_KEY)
     return QuizRound.objects.filter(pk=pk).first() if pk else None
@@ -90,13 +113,14 @@ def review(quiz_round, number):
 
 
 @never_cache
-@require_GET
+@require_safe
 def quiz_home(request):
     quiz_round = get_round(request)
     return render(request, "quiz_home.html", {
         "leaderboard": QuizRound.leaderboard(),
         "round_length": ROUND_LENGTH,
         "unfinished": quiz_round is not None and quiz_round.finished_at is None,
+        "share": share_links("How well do you know the biological anthropology family tree? Try this quiz."),
     })
 
 
@@ -200,5 +224,7 @@ def quiz_results(request):
         "form": form,
         "name_length": MAX_NAME_LENGTH,
         "leaderboard": leaderboard,
+        "share": share_links("I scored %d out of %d on the biological anthropology family tree quiz. Can you beat me?"
+                             % (quiz_round.score, len(quiz_round.questions))),
         "on_board": any(entry.pk == quiz_round.pk for entry in leaderboard),
     })

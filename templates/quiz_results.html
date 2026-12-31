@@ -36,6 +36,8 @@
                 <p>That was too quick to go on the leaderboard. Take a little longer over the questions next time!</p>
             {% endif %}
 
+            {% include "quiz_share.html" with heading="Share your score" %}
+
             <form method="post" action="{% url 'quiz-start' %}">
                 {% csrf_token %}
                 <p><button type="submit" class="btn waves-effect waves-light">Play again</button></p>

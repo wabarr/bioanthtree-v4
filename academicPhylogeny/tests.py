@@ -8,6 +8,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth.models import Permission, User
+from django.contrib.staticfiles import finders
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -1083,6 +1084,35 @@ class QuizPlayTests(QuizDataMixin, TestCase):
         self.assertEqual(QuizRound.leaderboard(), [])
         self.client.post(url, {"action": "show_entries", "_selected_action": [entry.pk]})
         self.assertEqual([e.name for e in QuizRound.leaderboard()], ["Rude"])
+
+    def test_share_links(self):
+        self.play(correct=8)
+        self.client.post("/quiz/results/", {"name": "Lucy"})
+        for url, message in [("/quiz/", "How well do you know"), ("/quiz/results/", "I scored 8 out of 10")]:
+            response = self.client.get(url)
+            share = response.context["share"]
+            self.assertIn(message, share["message"])
+            for link in ["bluesky", "facebook"]:
+                self.assertContains(response, 'href="%s"' % escape(share[link]))
+            links = [value for key, value in share.items() if key != "message"]
+            self.assertNotIn("Lucy", json.dumps(share))
+            self.assertTrue(all("bioanthtree.org" in link for link in links))
+        self.assertNotIn("8", share["facebook"] + share["copy_address"])
+        # the quiz has its own link preview
+        self.assertContains(response, 'property="og:url" content="https://www.bioanthtree.org/quiz/"')
+        self.assertContains(response, 'property="og:title" content="How well do you know')
+        self.assertContains(response, 'content="https://www.bioanthtree.org/static/images/quiz-share.png"')
+        self.assertIsNotNone(finders.find("images/quiz-share.png"))
+        self.assertContains(self.client.get("/"), 'property="og:description" content="Tracing the academic')
+        self.assertEqual(self.client.head("/quiz/").status_code, 200)
+
+    def test_sharing_loads_nothing_from_social_networks(self):
+        self.play()
+        for url in ["/quiz/", "/quiz/results/"]:
+            html = self.client.get(url).content.decode()
+            loaded = re.findall(r"<(?:script|img|iframe|link)[^>]*(?:src|href)=\"([^\"]*)", html)
+            self.assertTrue(loaded)
+            self.assertFalse([u for u in loaded if re.search("facebook|fbcdn|instagram|bsky", u)])
 
     def test_analytics_ignores_the_question_page(self):
         self.start()

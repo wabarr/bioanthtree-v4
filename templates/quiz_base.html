@@ -1,4 +1,16 @@
 {% extends "default.html" %}
+{% load static %}
+
+{# the preview shown when someone shares a link to the quiz #}
+{% block og-url %}"https://www.bioanthtree.org/quiz/"{% endblock %}
+{% block og-title %}"How well do you know the biological anthropology family tree?"{% endblock %}
+{% block og-description %}"Take our ten-question quiz about the people, universities and specializations of biological anthropology. No account needed."{% endblock %}
+{% block fb-image %}
+  <meta property="og:image" content="https://www.bioanthtree.org{% static "images/quiz-share.png" %}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Biological anthropology family tree quiz. Who has the most academic descendants?" />
+{% endblock %}
 
 {% block extrastyle %}
 <style>
@@ -16,6 +28,10 @@
     .quiz-table td, .quiz-table th { padding: 8px 5px; }
     .quiz-table .name { overflow-wrap: anywhere; }
     .quiz-table .number { text-align: right; white-space: nowrap; }
+    .quiz-share .btn { margin: 0 8px 8px 0; }
+    @media (max-width: 600px) {
+        .quiz-share .btn { display: block; width: 100%; margin-right: 0; }
+    }
     .quiz-website { position: absolute; left: -9999px; }
 </style>
 {% endblock %}

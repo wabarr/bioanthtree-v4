@@ -1,0 +1,39 @@
+{# Plain links only: the networks' own buttons would load outside code and set cookies. #}
+<div class="card quiz-share" data-message="{{ share.message }}">
+    <div class="card-content">
+        <span class="card-title">{{ heading }}</span>
+        <p style="margin-bottom:12px;">{{ share.message }}</p>
+        <button type="button" class="btn waves-effect waves-light" id="share-menu" data-address="{{ share.menu_address }}" style="display:none;">Share…</button>
+        <a class="btn waves-effect waves-light blue darken-1" href="{{ share.facebook }}" target="_blank" rel="noopener noreferrer">Facebook</a>
+        <a class="btn waves-effect waves-light blue darken-1" href="{{ share.bluesky }}" target="_blank" rel="noopener noreferrer">Bluesky</a>
+        <button type="button" class="btn waves-effect waves-light blue darken-1" id="share-copy" data-address="{{ share.copy_address }}">Copy link</button>
+        <p id="share-status" role="status"></p>
+    </div>
+</div>
+<script>
+(function () {
+    var message = document.querySelector(".quiz-share").dataset.message;
+    var status = document.getElementById("share-status");
+    var menu = document.getElementById("share-menu");
+
+    // the device's own share menu, mostly on phones
+    if (navigator.share) {
+        menu.style.display = "";
+        menu.addEventListener("click", function () {
+            navigator.share({text: message, url: menu.dataset.address}).catch(function () {});  // closed without sharing
+        });
+    }
+    document.getElementById("share-copy").addEventListener("click", function () {
+        var box = document.createElement("textarea");
+        box.value = this.dataset.address;
+        box.style.position = "fixed";
+        box.style.opacity = "0";
+        document.body.appendChild(box);
+        box.select();
+        var copied = false;
+        try { copied = document.execCommand("copy"); } catch (e) {}
+        document.body.removeChild(box);
+        status.textContent = copied ? "Link copied." : "Copy this link: " + this.dataset.address;
+    });
+})();
+</script>
