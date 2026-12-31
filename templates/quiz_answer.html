@@ -5,4 +5,4 @@
     <p>You chose {{ answer.chosen }}. The right answer is <strong>{{ answer.right_answer }}</strong>.</p>
 {% endif %}
 <p>{{ answer.explanation }}
-    {% if answer.person %}<a href="{% url 'PhD-numeric-detail-view' answer.person %}" target="_blank">See {{ answer.person_name }}'s page</a>{% endif %}</p>
+    {% if answer.person_page %}<a href="/detail/{{ answer.person_page|urlencode }}/?utm_source=quiz&amp;utm_medium=answer&amp;utm_content={{ page }}" target="_blank">See {{ answer.person_name }}'s page</a>{% endif %}</p>

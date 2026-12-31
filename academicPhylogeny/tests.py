@@ -1090,5 +1090,20 @@ class QuizPlayTests(QuizDataMixin, TestCase):
         self.assertEqual(response.wsgi_request.path, "/quiz/play/")
         self.assertContains(response, 'data-ignore-pages="/quiz/play/"')
 
+    def test_links_to_people_have_utm_parameters(self):
+        quiz_round = self.play()
+        person = PhD.objects.get(pk=next(q["person"] for q in quiz_round.questions if q["person"]))
+        link = "/detail/%s/?utm_source=quiz&utm_medium=answer&utm_content=results" % person.URL_for_detail
+        self.assertContains(self.client.get("/quiz/results/"), 'href="%s"' % escape(link))
+        self.assertEqual(self.client.get(link).context["thePhD"], person)  # with no redirect on the way
+
+        quiz_round = self.start()
+        while not quiz_round.questions[quiz_round.current]["person"]:
+            self.answer(quiz_round)
+            self.next()
+            quiz_round.refresh_from_db()
+        self.answer(quiz_round)
+        self.assertContains(self.client.get("/quiz/play/"), "utm_content=question")
+
     def test_navigation_link(self):
         self.assertContains(self.client.get("/"), 'href="/quiz/"', count=2)

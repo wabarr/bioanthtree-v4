@@ -50,7 +50,7 @@
                 <div class="card">
                     <div class="card-content">
                         <p><strong>{{ answer.number }}. {{ answer.text }}</strong></p>
-                        {% include "quiz_answer.html" %}
+                        {% include "quiz_answer.html" with page="results" %}
                     </div>
                 </div>
             {% endfor %}

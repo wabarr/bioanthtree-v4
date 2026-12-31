@@ -51,11 +51,12 @@ class QuizData:
     """The approved records, loaded in five queries, with the counts the questions need."""
 
     def __init__(self):
-        self.name, self.year, self.school_of = {}, {}, {}
+        self.name, self.page, self.year, self.school_of = {}, {}, {}, {}
         self.nameable = set()
-        for pk, first, last, year, school_id, private in PhD.objects.filter(validated=True).order_by().values_list(
-                "pk", "firstName", "lastName", "year", "school_id", "never_post_to_bluesky"):
+        for pk, first, last, page, year, school_id, private in PhD.objects.filter(validated=True).order_by().values_list(
+                "pk", "firstName", "lastName", "URL_for_detail", "year", "school_id", "never_post_to_bluesky"):
             self.name[pk] = " ".join(("%s %s" % (first or "", last or "")).split())
+            self.page[pk] = page  # the name used in their page's address
             self.year[pk] = year if year and year >= EARLIEST_YEAR else None
             self.school_of[pk] = school_id
             # people who asked not to be featured are counted, but never named
@@ -445,6 +446,7 @@ def build_round(rng=None, avoid=()):
             if question and question["text"] not in texts and subjects.isdisjoint(question["subjects"]):
                 question["kind"] = question_type.__name__
                 question["person_name"] = data.name.get(question["person"], "")
+                question["person_page"] = data.page.get(question["person"])
                 texts.add(question["text"])
                 subjects.update(question["subjects"])
                 questions.append(question)

@@ -22,7 +22,7 @@
                     </form>
                 {% else %}
                     <h1 class="quiz-question">{{ last_answer.text }}</h1>
-                    {% include "quiz_answer.html" with answer=last_answer %}
+                    {% include "quiz_answer.html" with answer=last_answer page="question" %}
                     {% if finished %}
                         <p style="margin-top:20px;"><a href="{% url 'quiz-results' %}" class="btn-large waves-effect waves-light">See your results</a></p>
                     {% else %}

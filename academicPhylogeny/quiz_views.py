@@ -84,7 +84,7 @@ def review(quiz_round, number):
         "chosen": question["options"][chosen],
         "right_answer": question["options"][question["answer"]],
         "explanation": question["explanation"],
-        "person": question["person"],
+        "person_page": question.get("person_page"),
         "person_name": question["person_name"],
     }
 
